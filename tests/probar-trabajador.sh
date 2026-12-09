@@ -14,17 +14,24 @@ mkdir -p "$OUT"
   "$BIN" --version
   "$BIN" --probar-encoders
 } | tee "$OUT/informe.txt"
-for modo in camara centro desenfoque; do
-  echo "== modo $modo" | tee -a "$OUT/informe.txt"
+# cada disposicion con un estilo distinto de los de Patricia
+for par in camara:tactico centro:bloque desenfoque:neon; do
+  modo=${par%%:*}; estilo=${par##*:}
+  echo "== modo $modo, estilo $estilo" | tee -a "$OUT/informe.txt"
   "$BIN" --entrada "$CLIP" --salida "$OUT/vertical-$modo.mp4" --srt "$OUT/subtitulos.srt" \
     --modo "$modo" --cam 40,770,480,270 --modelo "$MODELO" --fuente "$FUENTE" --palabras 5 \
-    | grep -v '^PROGRESO' | tee -a "$OUT/informe.txt"
+    --estilo "$estilo" --marca DARTHPOTI | grep -v '^PROGRESO' | tee -a "$OUT/informe.txt"
   grep -q "^LISTO" "$OUT/informe.txt"
 done
 # a 30 fps (opcion para equipos justos)
 echo "== modo camara a 30 fps" | tee -a "$OUT/informe.txt"
 "$BIN" --entrada "$CLIP" --salida "$OUT/vertical-camara-30fps.mp4" --modo camara --cam 40,770,480,270 \
-  --modelo "$MODELO" --fuente "$FUENTE" --palabras 5 --fps 30 | grep -v '^PROGRESO' | tee -a "$OUT/informe.txt"
+  --modelo "$MODELO" --fuente "$FUENTE" --palabras 5 --fps 30 \
+  --estilo franja --tono azul | grep -v '^PROGRESO' | tee -a "$OUT/informe.txt"
+echo "== estilo progreso" | tee -a "$OUT/informe.txt"
+"$BIN" --entrada "$CLIP" --salida "$OUT/vertical-progreso.mp4" --modo centro --max-seg 8 \
+  --modelo "$MODELO" --fuente "$FUENTE" --estilo progreso | grep -v '^PROGRESO' | tee -a "$OUT/informe.txt"
+test -s "$OUT/vertical-progreso.mp4"
 test -s "$OUT/vertical-camara.mp4"
 test -s "$OUT/subtitulos.srt"
 echo "OK"

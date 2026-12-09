@@ -27,7 +27,8 @@ static void por_defecto(tk_ajustes *a)
 	a->aitum_pedir = true;
 	a->subtitulos = true;
 	a->palabras = 5;
-	strcpy(a->resalte, "E5484D");
+	strcpy(a->estilo, "tactico");
+	strcpy(a->tono, "rojo");
 	const char *loc = obs_get_locale();
 	strcpy(a->idioma, loc && strncmp(loc, "es", 2) == 0 ? "es" : "en");
 	a->fps = 0;
@@ -36,6 +37,12 @@ static void por_defecto(tk_ajustes *a)
 static void copiar(char *dst, size_t cap, const char *src)
 {
 	snprintf(dst, cap, "%s", src ? src : "");
+}
+
+static bool estilo_valido(const char *e)
+{
+	return e && (!strcmp(e, "tactico") || !strcmp(e, "bloque") || !strcmp(e, "neon") || !strcmp(e, "franja") ||
+		     !strcmp(e, "progreso"));
 }
 
 static bool modo_valido(const char *m)
@@ -65,9 +72,12 @@ void tk_ajustes_cargar(void)
 		int p = (int)obs_data_get_int(d, "palabras");
 		if (p >= 1 && p <= 5)
 			a.palabras = p;
-		const char *r = obs_data_get_string(d, "resalte");
-		if (r && strlen(r) == 6)
-			copiar(a.resalte, sizeof(a.resalte), r);
+		const char *es = obs_data_get_string(d, "estilo");
+		if (estilo_valido(es))
+			copiar(a.estilo, sizeof(a.estilo), es);
+		const char *to = obs_data_get_string(d, "tono");
+		if (to && (!strcmp(to, "rojo") || !strcmp(to, "azul")))
+			copiar(a.tono, sizeof(a.tono), to);
 		const char *i = obs_data_get_string(d, "idioma");
 		if (i && (!strcmp(i, "es") || !strcmp(i, "en")))
 			copiar(a.idioma, sizeof(a.idioma), i);
@@ -95,7 +105,8 @@ void tk_ajustes_guardar(void)
 	obs_data_set_bool(d, "aitum_pedir", a.aitum_pedir);
 	obs_data_set_bool(d, "subtitulos", a.subtitulos);
 	obs_data_set_int(d, "palabras", a.palabras);
-	obs_data_set_string(d, "resalte", a.resalte);
+	obs_data_set_string(d, "estilo", a.estilo);
+	obs_data_set_string(d, "tono", a.tono);
 	obs_data_set_string(d, "idioma", a.idioma);
 	obs_data_set_int(d, "fps", a.fps);
 	obs_data_set_string(d, "carpeta", a.carpeta);
@@ -145,8 +156,10 @@ bool tk_ajustes_poner(const char *clave, const char *v)
 		aj.subtitulos = si(v);
 	else if (!strcmp(clave, "palabras") && atoi(v) >= 1 && atoi(v) <= 5)
 		aj.palabras = atoi(v);
-	else if (!strcmp(clave, "resalte") && strlen(v) >= 6)
-		copiar(aj.resalte, sizeof(aj.resalte), v[0] == '#' ? v + 1 : v);
+	else if (!strcmp(clave, "estilo") && estilo_valido(v))
+		copiar(aj.estilo, sizeof(aj.estilo), v);
+	else if (!strcmp(clave, "tono") && (!strcmp(v, "rojo") || !strcmp(v, "azul")))
+		copiar(aj.tono, sizeof(aj.tono), v);
 	else if (!strcmp(clave, "idioma") && (!strcmp(v, "es") || !strcmp(v, "en")))
 		copiar(aj.idioma, sizeof(aj.idioma), v);
 	else if (!strcmp(clave, "fps"))
@@ -182,8 +195,10 @@ char *tk_ajustes_valor(const char *clave)
 		dstr_copy(&s, a.subtitulos ? "1" : "0");
 	else if (!strcmp(clave, "palabras"))
 		dstr_printf(&s, "%d", a.palabras);
-	else if (!strcmp(clave, "resalte"))
-		dstr_copy(&s, a.resalte);
+	else if (!strcmp(clave, "estilo"))
+		dstr_copy(&s, a.estilo);
+	else if (!strcmp(clave, "tono"))
+		dstr_copy(&s, a.tono);
 	else if (!strcmp(clave, "idioma"))
 		dstr_copy(&s, a.idioma);
 	else if (!strcmp(clave, "fps"))

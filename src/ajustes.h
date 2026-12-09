@@ -12,7 +12,8 @@ typedef struct {
 	bool aitum_pedir;    /* modo aitum: pedir el clip vertical al guardar el buffer */
 	bool subtitulos;
 	int palabras;        /* 1..5 */
-	char resalte[8];     /* RRGGBB */
+	char estilo[12];     /* tactico | bloque | neon | franja | progreso */
+	char tono[8];        /* rojo | azul */
 	char idioma[4];      /* es | en */
 	int fps;             /* 0 = los del clip, 30 */
 	char carpeta[512];   /* "" = <grabaciones>/TikTron */

@@ -63,7 +63,7 @@ cat > "$C/plugin_config/obs-websocket/config.json" <<EOF
 EOF
 # ajustes de TikTron: la "webcam" de la prueba es una fuente de color llamada Cam
 cat > "$C/plugin_config/tiktron/ajustes.json" <<EOF
-{"modo":"camara","camara":"Cam","palabras":5,"idioma":"es"}
+{"modo":"camara","camara":"Cam","palabras":5,"idioma":"es","estilo":"bloque","tono":"azul","marca":"DARTHPOTI"}
 EOF
 # la guia ya vista (si no, abre su ventana al arrancar)
 echo '{"guia_version":"'"${VERSION:-1.0.0-beta.1}"'"}' > "$C/plugin_config/tiktron/estado.json"

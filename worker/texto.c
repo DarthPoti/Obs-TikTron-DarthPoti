@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define PAD 16      /* margen del SDF alrededor de cada letra (px) */
+#define PAD 32      /* margen del SDF alrededor de cada letra (px): da para el halo neon */
 #define FILO 128    /* valor del SDF justo en el borde de la letra */
 #define CACHE 1024
 
@@ -87,7 +87,7 @@ static const glifo *dame_glifo(tt_fuente *f, int cp, int tam)
 	if (dst->sdf)
 		stbtt_FreeSDF(dst->sdf, NULL);
 	memset(dst, 0, sizeof(*dst));
-	float esc = stbtt_ScaleForPixelHeight(&f->info, (float)tam);
+	float esc = stbtt_ScaleForMappingEmToPixels(&f->info, (float)tam);
 	dst->sdf = stbtt_GetCodepointSDF(&f->info, esc, cp, PAD, FILO, (float)FILO / PAD, &dst->w, &dst->h,
 					 &dst->xoff, &dst->yoff);
 	dst->cp = cp;
@@ -116,7 +116,7 @@ static int utf8(const char **s)
 
 static float ancho_palabra(tt_fuente *f, const char *t, float tam)
 {
-	float esc = stbtt_ScaleForPixelHeight(&f->info, tam);
+	float esc = stbtt_ScaleForMappingEmToPixels(&f->info, tam);
 	float x = 0;
 	int prev = 0;
 	while (*t) {
@@ -144,17 +144,93 @@ static inline void mezclar(uint8_t *px, const uint8_t c[3], float a)
 		px[k] = (uint8_t)(px[k] + (c[k] - px[k]) * a + 0.5f);
 }
 
-/* pasada: 0 sombra, 1 borde, 2 relleno */
+static const uint8_t ROJO_CAJA[3] = {0xCF, 0x46, 0x55}, AZUL_CAJA[3] = {0x3E, 0x8F, 0xD6};
+static const uint8_t FONDO[3] = {0x11, 0x16, 0x1D}, NEGRO[3] = {0, 0, 0};
+
+int tt_estilo_por_nombre(tt_estilo *e, const char *nombre, const char *tono)
+{
+	int azul = tono && !strcmp(tono, "azul");
+	static const uint8_t texto_r[3] = {0xE5, 0x48, 0x4D}, texto_a[3] = {0x4A, 0x9B, 0xE8};
+	static const uint8_t claro_r[3] = {0xFF, 0x9A, 0xA4}, claro_a[3] = {0x8C, 0xBF, 0xFF};
+	memcpy(e->resalte, azul ? texto_a : texto_r, 3);
+	memcpy(e->caja, azul ? AZUL_CAJA : ROJO_CAJA, 3);
+	memcpy(e->halo, azul ? AZUL_CAJA : ROJO_CAJA, 3);
+	memcpy(e->claro, azul ? claro_a : claro_r, 3);
+	static const uint8_t blanco[3] = {255, 255, 255}, tinta[3] = {0x0B, 0x0F, 0x14}, gris[3] = {0x9A, 0xA4, 0xB2};
+	memcpy(e->relleno, blanco, 3);
+	memcpy(e->borde, tinta, 3);
+	memcpy(e->futuras, gris, 3);
+	e->tipo = TT_TACTICO;
+	e->grosor_borde = 7;
+	e->sombra = 6;
+	if (!nombre || !strcmp(nombre, "tactico"))
+		return 1;
+	if (!strcmp(nombre, "bloque")) {
+		e->tipo = TT_BLOQUE;
+		e->grosor_borde = 6;
+		e->sombra = 5;
+	} else if (!strcmp(nombre, "neon")) {
+		static const uint8_t casi[3] = {0xF2, 0xF7, 0xFF};
+		e->tipo = TT_NEON;
+		memcpy(e->relleno, casi, 3);
+		e->grosor_borde = 4;
+		e->sombra = 0;
+	} else if (!strcmp(nombre, "franja")) {
+		e->tipo = TT_FRANJA;
+		e->grosor_borde = 0;
+		e->sombra = 0;
+	} else if (!strcmp(nombre, "progreso")) {
+		e->tipo = TT_PROGRESO;
+	} else
+		return 0;
+	return 1;
+}
+
+/* rectangulo redondeado con borde suave, mezclado con opacidad a */
+static void rect_redondo(uint8_t *rgb, int w, int h, int linea, float x, float y, float rw, float rh, float r,
+			 const uint8_t c[3], float a)
+{
+	if (rw <= 0 || rh <= 0 || a <= 0)
+		return;
+	if (r > rw * 0.5f)
+		r = rw * 0.5f;
+	if (r > rh * 0.5f)
+		r = rh * 0.5f;
+	int x0 = (int)floorf(x), y0 = (int)floorf(y), x1 = (int)ceilf(x + rw), y1 = (int)ceilf(y + rh);
+	if (x0 < 0)
+		x0 = 0;
+	if (y0 < 0)
+		y0 = 0;
+	if (x1 > w)
+		x1 = w;
+	if (y1 > h)
+		y1 = h;
+	float cx = x + rw * 0.5f, cy = y + rh * 0.5f, hx = rw * 0.5f - r, hy = rh * 0.5f - r;
+	for (int py = y0; py < y1; py++) {
+		uint8_t *fila = rgb + (size_t)py * linea;
+		for (int px = x0; px < x1; px++) {
+			float qx = fabsf(px + 0.5f - cx) - hx, qy = fabsf(py + 0.5f - cy) - hy;
+			float ox = qx > 0 ? qx : 0, oy = qy > 0 ? qy : 0;
+			float d = sqrtf(ox * ox + oy * oy) + (qx > qy ? (qx < 0 ? qx : 0) : (qy < 0 ? qy : 0)) - r;
+			float cov = clampf(0.5f - d);
+			if (cov > 0)
+				mezclar(fila + px * 3, c, cov * a);
+		}
+	}
+}
+
+/* pasadas: 0 sombra, 1 borde, 2 relleno, 3 halo neon, 4 sombra suave (franja) */
 static void pintar_palabra(tt_fuente *f, const tt_estilo *e, uint8_t *rgb, int w, int h, int linea, const char *t,
 			   float x0, float base, float tam, const uint8_t col[3], int pasada, float opac)
 {
-	float esc = stbtt_ScaleForPixelHeight(&f->info, tam);
+	float esc = stbtt_ScaleForMappingEmToPixels(&f->info, tam);
 	int itam = (int)lroundf(tam);
 	float x = x0;
 	int prev = 0;
 	float dx = 0, dy = 0;
 	if (pasada == 0)
 		dx = dy = e->sombra;
+	const float radio_halo = 26.0f * tam / 112.0f;
 	while (*t) {
 		int cp = utf8(&t);
 		if (prev)
@@ -179,8 +255,16 @@ static void pintar_palabra(tt_fuente *f, const tt_estilo *e, uint8_t *rgb, int w
 						a = clampf(d + 0.5f);
 					else if (pasada == 1)
 						a = clampf(d + e->grosor_borde + 0.5f);
-					else
+					else if (pasada == 0)
 						a = clampf(d + e->grosor_borde + 0.5f) * 0.55f;
+					else if (pasada == 3) {
+						float fuera = d >= 0 ? 0 : -d;
+						float s = radio_halo * 0.5f;
+						a = expf(-(fuera * fuera) / (2 * s * s)) * 0.9f;
+					} else {
+						float fuera = d >= 0 ? 0 : -d;
+						a = expf(-(fuera * fuera) / 32.0f) * 0.6f;
+					}
 					if (a > 0)
 						mezclar(dst + px * 3, col, a * opac);
 				}
@@ -191,6 +275,24 @@ static void pintar_palabra(tt_fuente *f, const tt_estilo *e, uint8_t *rgb, int w
 		x += esc * (float)adv;
 		prev = cp;
 	}
+}
+
+void tt_dibujar_marca(tt_fuente *f, uint8_t *rgb, int w, int h, int linea, const char *texto, float x, float base,
+		      float tam, float opacidad)
+{
+	if (!f || !texto || !*texto)
+		return;
+	static const uint8_t blanco[3] = {255, 255, 255}, tinta[3] = {0x0B, 0x0F, 0x14};
+	tt_estilo e = {0};
+	e.grosor_borde = 4.0f * tam / 40.0f;
+	pintar_palabra(f, &e, rgb, w, h, linea, texto, x, base, tam, tinta, 1, opacidad);
+	pintar_palabra(f, &e, rgb, w, h, linea, texto, x, base, tam, blanco, 2, opacidad);
+}
+
+static inline float rebote(double t_activa)
+{
+	float s = (float)(t_activa / 0.07);
+	return s < 1 ? 1.0f + 0.14f * s : 1.0f + 0.14f - 0.06f * clampf((s - 1) * 0.6f);
 }
 
 void tt_dibujar(tt_fuente *f, const tt_estilo *e, uint8_t *rgb, int w, int h, int linea,
@@ -236,32 +338,79 @@ void tt_dibujar(tt_fuente *f, const tt_estilo *e, uint8_t *rgb, int w, int h, in
 	float ent = (float)(t_grupo / 0.09);
 	if (ent > 1)
 		ent = 1;
-	float esc_grupo = 0.82f + 0.18f * (1 - (1 - ent) * (1 - ent));
+	float g = 0.82f + 0.18f * (1 - (1 - ent) * (1 - ent)); /* escala del grupo al aparecer */
 	float opac = 0.35f + 0.65f * ent;
+	float W2 = (float)w * 0.5f;
 	float cy = e->centro_y * (float)h;
 	float y_primera = cy - (nfilas - 1) * alto_fila * 0.5f + tam * 0.36f; /* linea base */
+#define GX(v) (W2 + ((v)-W2) * g)
+#define GY(v) (cy + ((v)-cy) * g)
 
-	for (int pasada = 0; pasada < 3; pasada++) {
-		if (pasada == 0 && e->sombra <= 0)
-			continue;
+	/* posicion de cada palabra (sin escalar) */
+	float izq[8], base[8];
+	{
 		float x_fila[2];
 		for (int r = 0; r < nfilas; r++)
 			x_fila[r] = (w - ancho_fila[r]) * 0.5f;
 		for (int i = 0; i < n; i++) {
 			int r = fila_de[i];
-			float base = y_primera + r * alto_fila;
-			float esc = esc_grupo;
-			if (i == activa) {
-				float s = (float)(t_activa / 0.07);
-				esc *= s < 1 ? 1.0f + 0.14f * s : 1.0f + 0.14f - 0.06f * clampf((s - 1) * 0.6f);
-			}
-			float izq = x_fila[r];
+			izq[i] = x_fila[r];
 			x_fila[r] += anchos[i] + esp;
-			float centro = (float)w * 0.5f + (izq + anchos[i] * 0.5f - (float)w * 0.5f) * esc_grupo;
-			float x0 = centro - anchos[i] * esc * 0.5f;
-			float base_e = cy + (base - cy) * esc_grupo;
-			const uint8_t *col = pasada == 2 ? (i == activa ? e->resalte : e->relleno) : e->borde;
-			pintar_palabra(f, e, rgb, w, h, linea, palabras[i], x0, base_e, tam * esc, col, pasada, opac);
+			base[i] = y_primera + r * alto_fila;
 		}
 	}
+
+	/* franja: banda oscura detras del bloque con linea rojo/azul abajo */
+	if (e->tipo == TT_FRANJA) {
+		float wmax = ancho_fila[0] > ancho_fila[1] || nfilas == 1 ? ancho_fila[0] : ancho_fila[1];
+		const float mX = 34, mY = 18, rad = 12, lin = 6;
+		float bx = (w - wmax) * 0.5f - mX, by = y_primera - tam * 0.86f - mY;
+		float bw = wmax + mX * 2, bh = (nfilas - 1) * alto_fila + tam * 0.98f + mY * 2;
+		float X = GX(bx), Y = GY(by), BW = bw * g, BH = bh * g, R = rad * g, L = lin * g;
+		rect_redondo(rgb, w, h, linea, X, Y, BW, BH, R, FONDO, opac * 0.8f);
+		float mitad = (BW - 2 * R) * 0.5f;
+		rect_redondo(rgb, w, h, linea, X + R, Y + BH - L, mitad, L, 0, ROJO_CAJA, opac);
+		rect_redondo(rgb, w, h, linea, X + BW * 0.5f, Y + BH - L, mitad, L, 0, AZUL_CAJA, opac);
+	}
+
+	for (int i = 0; i < n; i++) {
+		int act = i == activa;
+		float s = g * (act ? rebote(t_activa) : 1.0f); /* escala total de la palabra */
+		float centro = GX(izq[i] + anchos[i] * 0.5f);
+		float x0 = centro - anchos[i] * s * 0.5f;
+		float b = GY(base[i]);
+		float ts = tam * s;
+
+		const uint8_t *relleno = e->relleno;
+		if (e->tipo == TT_PROGRESO && (activa < 0 || i > activa))
+			relleno = e->futuras;
+		if (act && (e->tipo == TT_TACTICO || e->tipo == TT_FRANJA || e->tipo == TT_PROGRESO))
+			relleno = e->resalte;
+
+		int con_borde = e->grosor_borde > 0 && !(e->tipo == TT_BLOQUE && act) && e->tipo != TT_FRANJA;
+		if (e->tipo == TT_BLOQUE && act) {
+			const float mX = 18, mY = 6, rad = 14, som = 6;
+			float bx = x0 - mX * s, by = b - (tam * 0.86f + mY) * s;
+			float bw = (anchos[i] + mX * 2) * s, bh = (tam * 0.98f + mY * 2) * s;
+			rect_redondo(rgb, w, h, linea, bx + som * s, by + som * s, bw, bh, rad * s, NEGRO, opac * 0.45f);
+			rect_redondo(rgb, w, h, linea, bx, by, bw, bh, rad * s, e->caja, opac);
+		}
+		if (e->tipo == TT_NEON) {
+			pintar_palabra(f, e, rgb, w, h, linea, palabras[i], x0, b, ts, act ? e->claro : e->halo, 3,
+				       opac);
+			if (act) {
+				static const uint8_t blanco[3] = {255, 255, 255};
+				relleno = blanco;
+			}
+		}
+		if (con_borde && e->sombra > 0)
+			pintar_palabra(f, e, rgb, w, h, linea, palabras[i], x0, b, ts, e->borde, 0, opac);
+		if (con_borde)
+			pintar_palabra(f, e, rgb, w, h, linea, palabras[i], x0, b, ts, e->borde, 1, opac);
+		if (e->tipo == TT_FRANJA)
+			pintar_palabra(f, e, rgb, w, h, linea, palabras[i], x0, b, ts, NEGRO, 4, opac);
+		pintar_palabra(f, e, rgb, w, h, linea, palabras[i], x0, b, ts, relleno, 2, opac);
+	}
+#undef GX
+#undef GY
 }

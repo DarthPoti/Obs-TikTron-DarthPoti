@@ -7,6 +7,6 @@ python3 gen.py 1.0.0             # crea los .html (es-*, en-*) con la versión d
 node render.js ../../data/guia   # los convierte en PNG con Playwright
 ```
 
-Después conviene reducir los PNG a 256 colores para que pesen poco.
-En cada versión nueva, regenera al menos `novedades.png` (y cambia sus tres líneas en `gen.py`).
-La cabecera de GitHub y el icono están en `tools/marca` (`python3 marca.py && node render.js`).
+Después conviene reducirlos a 256 colores para que pesen poco. En cada versión nueva, regenera al menos `novedades.png` (y cambia sus tres líneas en `gen.py`).
+
+El logo, la cabecera de GitHub y las imágenes del instalador son el diseño definitivo de Patricia (TikTron V1.0, propuesta A «Pantalla vertical»): `assets/` e `installer/`. Sus fuentes están en la carpeta de diseño del proyecto.

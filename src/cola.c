@@ -352,8 +352,10 @@ static void ejecutar(trabajo *copia)
 	} else {
 		argv[n++] = "--sin-subtitulos";
 	}
-	argv[n++] = "--resalte";
-	argv[n++] = copia->aj.resalte;
+	argv[n++] = "--estilo";
+	argv[n++] = copia->aj.estilo;
+	argv[n++] = "--tono";
+	argv[n++] = copia->aj.tono;
 	if (copia->aj.fps) {
 		snprintf(fps, sizeof(fps), "%d", copia->aj.fps);
 		argv[n++] = "--fps";

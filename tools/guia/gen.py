@@ -16,7 +16,7 @@ T = {
   save='Guardar repetición', saved='Clip guardado', anyway='Clipatron · tecla · Stream Deck', low='prioridad baja: tu directo va primero',
   aj='Ajustes', l1='Cámara arriba', l2='Centro', l3='Fondo desenfocado', disp='Disposición',
   canvas='Lienzo vertical de Aitum', backtrack='Backtrack encendido', only='+ solo subtítulos',
-  cap1='A JUGAR UN', cap2='PARTIDO', cap3='MUY', lang='Idioma de la voz', es='Español', words='Palabras por pantalla', color='Color de la palabra que suena',
+  cap1='A JUGAR UN', cap2='PARTIDO', cap3='MUY', lang='Idioma de la voz', es='Español', words='Palabras por pantalla', color='Color del resaltado', est='Estilo de los subtítulos', tac='Táctico (de serie)', rojo='Rojo',
   clips='Clips verticales', st1='Listo', st2='Convirtiendo', st3='En cola', open='Abrir carpeta', see='Ver vídeo', conv='Convertir un vídeo…', done='¡LISTO!',
  ),
  'en': dict(
@@ -26,18 +26,15 @@ T = {
   save='Save Replay', saved='Clip saved', anyway='Clipatron · hotkey · Stream Deck', low='low priority: your stream comes first',
   aj='Settings', l1='Camera on top', l2='Center', l3='Blurred background', disp='Layout',
   canvas='Aitum vertical canvas', backtrack='Backtrack on', only='+ captions only',
-  cap1="LET'S PLAY A", cap2='GREAT', cap3='MATCH', lang='Speech language', es='English', words='Words on screen', color='Spoken word color',
+  cap1="LET'S PLAY A", cap2='GREAT', cap3='MATCH', lang='Speech language', es='English', words='Words on screen', color='Highlight color', est='Caption style', tac='Tactical (default)', rojo='Red',
   clips='Vertical clips', st1='Done', st2='Converting', st3='Queued', open='Open folder', see='Watch video', conv='Convert a video…', done='ALL SET!',
  ),
 }
 
-ICON = f'''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
-<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{RED}"/><stop offset="1" stop-color="{BLUE}"/></linearGradient></defs>
-<rect x="6" y="6" width="88" height="88" rx="20" fill="url(#g)"/>
-<rect x="33" y="17" width="34" height="66" rx="7" fill="none" stroke="#fff" stroke-width="5"/>
-<path d="M45 33 L58 41 L45 49 Z" fill="#fff"/>
-<rect x="39" y="58" width="9" height="5" rx="2" fill="#fff"/><rect x="50" y="58" width="11" height="5" rx="2" fill="#11161d"/>
-<rect x="39" y="66" width="22" height="5" rx="2" fill="#fff" opacity=".75"/></svg>'''
+import re
+# logo definitivo (Patricia, propuesta A «Pantalla vertical»): assets/tiktron-icono.svg
+with open(os.path.join(OUT, '..', '..', 'assets', 'tiktron-icono.svg'), encoding='utf-8') as _f:
+    ICON = re.sub(r'\s(width|height)="\d+"', '', _f.read(), count=2).replace('<svg ', '<svg width="100%" height="100%" ', 1)
 
 CSS = f'''
 *{{box-sizing:border-box;margin:0;padding:0}}
@@ -94,7 +91,7 @@ def phone(x, y, w, layout, t, size=11):
 def logo(x, y, h):
     return f'''<div style="position:absolute;left:{x}px;top:{y}px;display:flex;align-items:center;gap:14px">
 <div style="width:{h}px;height:{h}px">{ICON}</div>
-<div><div class="logo" style="font-size:{int(h*0.46)}px;line-height:1">TIKTRON</div>
+<div><div class="logo" style="font-size:{int(h*0.46)}px;line-height:1">TIK<span style="color:{BLUE}">TRON</span></div>
 <div style="font-size:{int(h*0.16)}px;color:#aab4c0;letter-spacing:3px;margin-top:4px">BY DARTHPOTI</div></div></div>'''
 
 def p1(t):
@@ -163,7 +160,8 @@ def p5(t):
  <div style="padding:14px 6px">
   {row(t['words'], combo('5', 60), 'hl')}
   {row(t['lang'], combo(t['es'], 110))}
-  {row(t['color'], sw)}
+  {row(t['est'], combo(t['tac'], 130))}
+  {row(t['color'], combo(t['rojo'], 80))}
  </div>
 </div>''')
 

@@ -50,6 +50,8 @@ typedef struct {
 	int palabras;
 	float subs_y;
 	uint8_t resalte[3];
+	int resalte_propio; /* --resalte dado: manda sobre el tono */
+	const char *estilo, *tono;
 	double max_seg;
 	int hilos;
 	int sin_subs;
@@ -492,7 +494,9 @@ static void uso(void)
 	     "  --fuente archivo   fuente .ttf de los subtitulos\n"
 	     "  --palabras 1-5     maximo de palabras por pantalla (5)\n"
 	     "  --subs-y 0..1      altura de los subtitulos\n"
-	     "  --resalte RRGGBB   color de la palabra que suena\n"
+	     "  --estilo nombre    tactico (de serie), bloque, neon, franja, progreso\n"
+	     "  --tono rojo|azul   color del resaltado (rojo)\n"
+	     "  --resalte RRGGBB   color propio de la palabra que suena\n"
 	     "  --srt archivo      guarda tambien los subtitulos .srt\n"
 	     "  --sin-subtitulos   no transcribe\n"
 	     "  --encoder nombre   auto (por defecto) o h264_nvenc, libx264...\n"
@@ -538,8 +542,13 @@ int main(int argc, char **argv)
 			o.fps = atoi(v);
 		else if (ARG("--hilos"))
 			o.hilos = atoi(v);
-		else if (ARG("--resalte"))
+		else if (ARG("--resalte")) {
 			leer_color(v, o.resalte);
+			o.resalte_propio = 1;
+		} else if (ARG("--estilo"))
+			o.estilo = v;
+		else if (ARG("--tono"))
+			o.tono = v;
 		else if (ARG("--cam-rel"))
 			o.hay_cam_rel = leer_rel(v, o.cam_rel);
 		else if (ARG("--juego-rel"))
@@ -631,21 +640,15 @@ int main(int argc, char **argv)
 		if (!fuente)
 			return fallo("no se puede abrir la fuente");
 	}
-	tt_estilo est = {.tam = 112,
-			 .centro_y = o.subs_y,
-			 .ancho_max = 960,
-			 .relleno = {255, 255, 255},
-			 .borde = {11, 15, 20},
-			 .grosor_borde = 7,
-			 .sombra = 6};
-	memcpy(est.resalte, o.resalte, 3);
-	/* marca: pequena, arriba a la izquierda (lejos de los botones de TikTok) */
-	tt_estilo est_marca = est;
-	est_marca.tam = 44;
-	est_marca.grosor_borde = 4;
-	est_marca.sombra = 3;
-	est_marca.centro_y = 0.035f;
-	est_marca.ancho_max = 600;
+	tt_estilo est = {.tam = 112, .centro_y = o.subs_y, .ancho_max = 960};
+	if (!tt_estilo_por_nombre(&est, o.estilo, o.tono))
+		msg("AVISO estilo desconocido, uso tactico");
+	if (o.resalte_propio)
+		memcpy(est.resalte, o.resalte, 3);
+	else
+		memcpy(o.resalte, est.resalte, 3); /* linea de separacion del mismo color */
+	/* marca: arriba a la izquierda, bajo las pestanas de TikTok/Shorts (diseno de Patricia) */
+	const float esc_marca = (float)OH / 1920.0f;
 
 	/* 3) video */
 	msg("FASE video");
@@ -840,10 +843,9 @@ int main(int argc, char **argv)
 					tt_dibujar(fuente, &est, rgb, OW, OH, OW * 3, pal, n, activa,
 						   tf - grupos[g].ini, t_act);
 				}
-				if (o.marca && fuente) {
-					const char *m[1] = {o.marca};
-					tt_dibujar(fuente, &est_marca, rgb, OW, OH, OW * 3, m, 1, -1, 1.0, 0);
-				}
+				if (o.marca && fuente)
+					tt_dibujar_marca(fuente, rgb, OW, OH, OW * 3, o.marca, 56 * esc_marca,
+							 196 * esc_marca, 40 * esc_marca, 0.85f);
 				t_texto += ahora() - c1;
 				av_frame_make_writable(salida_f);
 				a_salida = sws_getCachedContext(a_salida, OW, OH, AV_PIX_FMT_RGB24, OW, OH,

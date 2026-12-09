@@ -151,7 +151,7 @@ static void action(const char *a, const char *arg, void *d)
 	}
 }
 
-static struct dstr opt_modo, opt_camaras, opt_palabras, opt_idioma, opt_fps, aitum_info, pie;
+static struct dstr opt_modo, opt_camaras, opt_palabras, opt_idioma, opt_fps, opt_estilo, opt_tono, aitum_info, pie;
 
 void tk_abrir_panel(int pestana)
 {
@@ -177,6 +177,9 @@ void tk_abrir_panel(int pestana)
 	dstr_printf(&opt_palabras, "1|1\n2|%s 2\n3|%s 3\n4|%s 4\n5|%s 5", T_("Palabras.Hasta"), T_("Palabras.Hasta"),
 		    T_("Palabras.Hasta"), T_("Palabras.Hasta"));
 	dstr_printf(&opt_idioma, "es|Español\nen|English");
+	dstr_printf(&opt_estilo, "tactico|%s\nbloque|%s\nneon|%s\nfranja|%s\nprogreso|%s", T_("Estilo.Tactico"),
+		    T_("Estilo.Bloque"), T_("Estilo.Neon"), T_("Estilo.Franja"), T_("Estilo.Progreso"));
+	dstr_printf(&opt_tono, "rojo|%s\nazul|%s", T_("Tono.Rojo"), T_("Tono.Azul"));
 	dstr_printf(&opt_fps, "0|%s\n30|30 fps", T_("Fps.Clip"));
 	if (tk_aitum_instalado())
 		dstr_copy(&aitum_info, T_(tk_aitum_backtrack_activo() ? "Aitum.Activo" : "Aitum.Apagado"));
@@ -197,7 +200,8 @@ void tk_abrir_panel(int pestana)
 	campos[n++] = (struct ct_panel_field){CT_F_CHECK, "subtitulos", T_("Subtitulos"), T_("Subtitulos.Ayuda"), NULL};
 	campos[n++] = (struct ct_panel_field){CT_F_COMBO, "palabras", T_("Palabras"), T_("Palabras.Ayuda"), opt_palabras.array};
 	campos[n++] = (struct ct_panel_field){CT_F_COMBO, "idioma", T_("Idioma"), NULL, opt_idioma.array};
-	campos[n++] = (struct ct_panel_field){CT_F_COLOR, "resalte", T_("Resalte"), T_("Resalte.Ayuda"), NULL};
+	campos[n++] = (struct ct_panel_field){CT_F_COMBO, "estilo", T_("Estilo"), T_("Estilo.Ayuda"), opt_estilo.array};
+	campos[n++] = (struct ct_panel_field){CT_F_COMBO, "tono", T_("Tono"), T_("Tono.Ayuda"), opt_tono.array};
 	campos[n++] = (struct ct_panel_field){CT_F_GROUP, "", T_("Grupo.Salida"), NULL, NULL};
 	campos[n++] = (struct ct_panel_field){CT_F_FOLDER, "carpeta", T_("Carpeta"), T_("Carpeta.Ayuda"), NULL};
 	campos[n++] = (struct ct_panel_field){CT_F_COMBO, "fps", T_("Fps"), T_("Fps.Ayuda"), opt_fps.array};
@@ -296,6 +300,8 @@ static void parar(bool quitar_aviso)
 	dstr_free(&opt_palabras);
 	dstr_free(&opt_idioma);
 	dstr_free(&opt_fps);
+	dstr_free(&opt_estilo);
+	dstr_free(&opt_tono);
 	dstr_free(&aitum_info);
 	dstr_free(&pie);
 }

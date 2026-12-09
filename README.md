@@ -6,7 +6,7 @@ Autor: DarthPoti · Licencia: GPL-3.0-or-later
 
 <p align="center"><img src="assets/tiktron-social-preview-1280x640.png" alt="TikTron by DarthPoti" width="640"></p>
 
-> Estado: **1.0.0-beta.1** (beta). El logo es provisional.
+> Estado: **1.0.0-beta.1** (beta).
 
 ## Qué hace
 - Cada vez que guardas el buffer de repetición (con [Clipatron](https://github.com/DarthPoti/Obs-Clipatron-DarthPoti), una tecla o un Stream Deck), TikTron crea la versión vertical en la carpeta `TikTron` de tus grabaciones (o la que elijas).
@@ -31,7 +31,8 @@ Al abrir OBS se muestra una guía. Todo está en **Herramientas › CodePoti ›
 | Esperar a que acabe el directo | No (convierte durante el directo con prioridad baja) |
 | Disposición | Cámara arriba + juego abajo |
 | Subtítulos / palabras por pantalla / idioma | Sí / 5 / el de OBS (español o inglés) |
-| Color de la palabra que suena | Rojo apagado `#E5484D` |
+| Estilo de los subtítulos | Táctico (también Bloque, Neón Tron, Franja y Progreso) |
+| Color del resaltado | Rojo (o azul) |
 | Tu marca en el vídeo | Vacío (opcional) |
 
 ## Compilar
