@@ -4,11 +4,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Ejecutar en macOS con Xcode Command Line Tools.
-# Uso: OBS_SRC=/ruta/obs-studio VOSK_DYLIB=/ruta/libvosk.dyld [MODEL_DIR=...] [VERSION=1.0.0] scripts/build-macos.sh
+# Uso: OBS_SRC=/ruta/obs-studio VOSK_DYLIB=/ruta/libvosk.dyld OBS_DEPS_DIR=/ruta/macos-deps \
+#      [QT_DIR=...] [MODEL_ES=...] [MODEL_EN=...] [VERSION=1.0.0] scripts/build-macos.sh
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 : "${OBS_SRC:?Indica OBS_SRC (codigo de OBS Studio)}"
 : "${VOSK_DYLIB:?Indica VOSK_DYLIB (libvosk de la rueda macOS de Vosk)}"
+: "${OBS_DEPS_DIR:?Indica OBS_DEPS_DIR (obs-deps de macOS con el FFmpeg de OBS)}"
 VERSION=${VERSION:-1.0.0-beta.1}
 OUT="$ROOT/build/macos"
 NAME="TikTron-$VERSION-macos"
@@ -44,17 +46,29 @@ for f in "$ROOT"/src/*.c; do
     -I"$OUT/shim" -I"$OBS_SRC/libobs" -I"$OBS_SRC/UI/obs-frontend-api" -I"$ROOT/include" \
     -c "$f" -o "$OUT/obj/$(basename "${f%.c}").o"
 done
-clang++ $ARCH "$OUT"/obj/*.o -bundle -undefined dynamic_lookup \
-  "$BUNDLE/Contents/MacOS/libvosk.dylib" -lcurl \
-  -Wl,-rpath,@loader_path -o "$BUNDLE/Contents/MacOS/tiktron"
+clang++ $ARCH "$OUT"/obj/*.o -bundle -undefined dynamic_lookup -lcurl \
+  -o "$BUNDLE/Contents/MacOS/tiktron"
+
+# trabajador: FFmpeg de OBS (@rpath/libavcodec.dylib...), que esta en
+# OBS.app/Contents/Frameworks; el plugin ademas lo pone en DYLD_FALLBACK_LIBRARY_PATH
+D="$OBS_DEPS_DIR"
+clang $ARCH -O2 -Wall -Wno-unused-parameter -Wno-unused-function -DVERSION_TT="\"$VERSION\"" \
+  -I"$ROOT/include" -I"$D/include" "$ROOT"/worker/*.c -o "$BUNDLE/Contents/MacOS/tiktron-render" \
+  -L"$D/lib" -lavformat -lavcodec -lavutil -lswscale -lswresample \
+  "$BUNDLE/Contents/MacOS/libvosk.dylib" \
+  -Wl,-rpath,@executable_path -Wl,-rpath,/Applications/OBS.app/Contents/Frameworks
+otool -L "$BUNDLE/Contents/MacOS/tiktron-render"
 
 cp -r "$ROOT/data/." "$BUNDLE/Contents/Resources/"
-if [ -n "${MODEL_DIR:-}" ] && [ -d "$MODEL_DIR" ]; then
-  cp -r "$MODEL_DIR" "$BUNDLE/Contents/Resources/modelo-es"
-  "$ROOT/scripts/ajustar-modelo.sh" "$BUNDLE/Contents/Resources/modelo-es"
-else
-  echo "AVISO: sin modelo de voz; ver GUIA-INSTALACION.md"
-fi
+mkdir -p "$BUNDLE/Contents/Resources/modelos"
+for L in es en; do
+  V="MODEL_$(echo $L | tr a-z A-Z)"
+  if [ -n "${!V:-}" ] && [ -d "${!V}" ]; then
+    cp -r "${!V}" "$BUNDLE/Contents/Resources/modelos/$L"
+  else
+    echo "AVISO: sin modelo de voz '$L'"
+  fi
+done
 cat > "$BUNDLE/Contents/Info.plist" <<PL
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -71,9 +85,10 @@ cat > "$BUNDLE/Contents/Info.plist" <<PL
 PL
 # firma local (sin cuenta de Apple Developer): necesaria para cargar en Apple Silicon
 codesign --force --sign - "$BUNDLE/Contents/MacOS/libvosk.dylib"
+codesign --force --sign - "$BUNDLE/Contents/MacOS/tiktron-render"
 codesign --force --deep --sign - "$BUNDLE"
 
-cp "$ROOT/LICENSE" "$ROOT/README.md" "$ROOT/GUIA-INSTALACION.md" "$ROOT/TERCEROS.md" "$OUT/$NAME/"
+cp "$ROOT/LICENSE" "$ROOT/README.md" "$ROOT/TERCEROS.md" "$OUT/$NAME/"
 cat > "$OUT/$NAME/instalar.command" <<'SH'
 #!/bin/bash
 # TikTron by DarthPoti - instala el plugin para tu usuario (doble clic)
@@ -84,7 +99,7 @@ mkdir -p "$DEST"
 rm -rf "$DEST/tiktron.plugin"
 cp -R tiktron.plugin "$DEST/"
 xattr -r -d com.apple.quarantine "$DEST/tiktron.plugin" 2>/dev/null || true
-echo "TikTron instalado. Abre OBS y pon el filtro en tu micrófono."
+echo "TikTron instalado. Abre OBS: la guía se abre sola (Herramientas › CodePoti › TikTron)."
 SH
 chmod +x "$OUT/$NAME/instalar.command"
 cat > "$OUT/$NAME/LEEME-PRIMERO.txt" <<'TXT'
@@ -105,7 +120,7 @@ Si no aparece "Abrir igualmente":
   al final), arrastra esta carpeta a la ventana, pulsa Intro y vuelve a abrir
   instalar.command.
 
-Guia completa: GUIA-INSTALACION.md
+Mas informacion: README.md
 TXT
 (cd "$OUT" && ditto -c -k --keepParent "$NAME" "$NAME.zip")
 echo "Listo: $OUT/$NAME.zip"

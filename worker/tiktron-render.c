@@ -30,7 +30,9 @@
 #include "subtitulos.h"
 #include "texto.h"
 
-#define VERSION_TT "0.0.1-fase0"
+#ifndef VERSION_TT
+#define VERSION_TT "1.0.0-beta.1"
+#endif
 #define OW 1080
 #define OH 1920
 

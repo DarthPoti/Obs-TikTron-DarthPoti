@@ -1,0 +1,217 @@
+# TikTron by DarthPoti - compila, prueba y publica (Windows, macOS, Linux)
+name: Compilar y publicar
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  OBS_TAG: 30.2.3          # cabeceras de libobs (funciona en OBS 30 a 33)
+  OBS_DEPS: 2026-10-23     # obs-deps de OBS 33: su FFmpeg (avcodec-62)
+  QT_DEPS: 2024-05-08      # Qt6 para la ventana de la guia en Windows y Mac
+  MODEL_ES: vosk-model-small-es-0.42
+  MODEL_EN: vosk-model-small-en-us-0.15
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      v: ${{ steps.v.outputs.v }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF#refs/tags/v}"
+          else V="$(sed -n 's/^#define TIKTRON_VERSION "\(.*\)"/\1/p' src/version.h)"; fi
+          echo "v=$V" >> "$GITHUB_OUTPUT"
+
+  clip:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ffmpeg espeak-ng
+      - name: Pruebas del nucleo
+        run: gcc -Wall -O1 tests/test_subtitulos.c worker/subtitulos.c -o test_sub && ./test_sub
+      - run: tests/crear-clip.sh clip-prueba.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clip
+          path: clip-prueba.mp4
+
+  guia-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Qt6 de obs-deps
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/obsproject/obs-deps/releases/download/$env:QT_DEPS/windows-deps-qt6-$env:QT_DEPS-x64.zip" -OutFile qt6.zip
+          Expand-Archive qt6.zip -DestinationPath deps\qt6
+      - name: Compilar tiktron-guia.dll
+        shell: cmd
+        run: |
+          set QT_DIR=%CD%\deps\qt6
+          call scripts\build-guia-windows.cmd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guia-windows
+          path: build/guia-windows/tiktron-guia.dll
+
+  windows:
+    needs: [version, guia-windows]
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.version.outputs.v }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Herramientas
+        run: sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends mingw-w64 nsis zip
+      - name: Dependencias
+        run: |
+          git clone -q --depth 1 --branch "$OBS_TAG" https://github.com/obsproject/obs-studio.git deps/obs-studio
+          cd deps
+          curl -fsSL -o obs.zip "https://github.com/obsproject/obs-deps/releases/download/$OBS_DEPS/windows-deps-$OBS_DEPS-x64.zip"
+          python3 -m zipfile -e obs.zip obs
+          pip download vosk==0.3.45 --no-deps --platform win_amd64 --only-binary=:all: -d .
+          python3 -m zipfile -e vosk-0.3.45-py3-none-win_amd64.whl whl
+          for M in $MODEL_ES $MODEL_EN; do curl -fsSL -o m.zip "https://alphacephei.com/vosk/models/$M.zip"; python3 -m zipfile -e m.zip .; done
+      - uses: actions/download-artifact@v4
+        with:
+          name: guia-windows
+          path: deps/guia
+      - name: Compilar e instalador
+        run: |
+          OBS_LIBOBS=deps/obs-studio/libobs VOSK_DIR=deps/whl/vosk OBS_DEPS_DIR=deps/obs GUIA_DLL=deps/guia/tiktron-guia.dll \
+          MODEL_ES="deps/$MODEL_ES" MODEL_EN="deps/$MODEL_EN" scripts/build-windows.sh
+      - name: FFmpeg de OBS para probar el trabajador en Windows
+        run: mkdir -p prueba && cp deps/obs/bin/av*.dll deps/obs/bin/sw*.dll prueba/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            build/windows/*.zip
+            build/windows/*-instalador.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-ffmpeg-obs
+          path: prueba
+
+  windows-prueba:
+    # el trabajador del paquete, en Windows de verdad, con el FFmpeg de OBS 33
+    needs: [version, clip, windows]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: windows, path: paq }
+      - uses: actions/download-artifact@v4
+        with: { name: windows-ffmpeg-obs, path: obsbin }
+      - uses: actions/download-artifact@v4
+        with: { name: clip }
+      - name: Probar
+        shell: bash
+        run: |
+          V="${{ needs.version.outputs.v }}"
+          cd paq && unzip -q "TikTron-$V-windows-x64.zip" && cd ..
+          P="paq/TikTron-$V-windows-x64"
+          export PATH="$PWD/obsbin:$PATH"
+          tests/probar-trabajador.sh "$P/obs-plugins/64bit/tiktron-render.exe" "$P/data/obs-plugins/tiktron/modelos/es" salida-windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resultado-windows
+          path: salida-windows
+
+  linux:
+    needs: [version, clip]
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.version.outputs.v }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Herramientas
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libobs-dev obs-studio libcurl4-openssl-dev \
+            qt6-base-dev pkg-config libavcodec-dev libavformat-dev libswscale-dev libswresample-dev libavutil-dev xvfb xauth ffmpeg python3-websockets
+      - name: Dependencias
+        run: |
+          mkdir -p deps && cd deps
+          pip download vosk==0.3.45 --no-deps --platform manylinux_2_12_x86_64 --only-binary=:all: -d .
+          python3 -m zipfile -e vosk-0.3.45-*.whl whl
+          for M in $MODEL_ES $MODEL_EN; do curl -fsSL -o m.zip "https://alphacephei.com/vosk/models/$M.zip"; python3 -m zipfile -e m.zip .; done
+      - name: Compilar
+        run: VOSK_DIR=deps/whl/vosk MODEL_ES="deps/$MODEL_ES" MODEL_EN="deps/$MODEL_EN" scripts/build-linux.sh
+      - uses: actions/download-artifact@v4
+        with: { name: clip }
+      - name: Prueba completa con OBS (guardar clip -> video vertical)
+        run: tests/obs_completo.sh "build/linux/TikTron-$VERSION-linux-x86_64/tiktron" clip-prueba.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: build/linux/*.tar.gz
+
+  macos:
+    needs: [version, clip]
+    runs-on: macos-latest
+    env:
+      VERSION: ${{ needs.version.outputs.v }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencias
+        run: |
+          git clone -q --depth 1 --branch "$OBS_TAG" https://github.com/obsproject/obs-studio.git deps/obs-studio
+          cd deps
+          curl -fsSL -o obs.tar.xz "https://github.com/obsproject/obs-deps/releases/download/$OBS_DEPS/macos-deps-$OBS_DEPS-universal.tar.xz"
+          mkdir -p obs && tar -xf obs.tar.xz -C obs
+          python3 -m pip download vosk==0.3.44 --no-deps --platform macosx_10_6_universal2 --only-binary=:all: -d .
+          unzip -q vosk-0.3.44-*.whl -d whl
+          for M in $MODEL_ES $MODEL_EN; do curl -fsSL -o m.zip "https://alphacephei.com/vosk/models/$M.zip"; unzip -q m.zip; done
+          curl -fsSL -o qt6.tar.xz "https://github.com/obsproject/obs-deps/releases/download/$QT_DEPS/macos-deps-qt6-$QT_DEPS-universal.tar.xz"
+          mkdir -p qt6 && tar -xf qt6.tar.xz -C qt6
+      - name: Compilar
+        run: |
+          OBS_SRC=deps/obs-studio VOSK_DYLIB=deps/whl/vosk/libvosk.dyld OBS_DEPS_DIR=deps/obs QT_DIR=deps/qt6 \
+          MODEL_ES="deps/$MODEL_ES" MODEL_EN="deps/$MODEL_EN" scripts/build-macos.sh
+      - uses: actions/download-artifact@v4
+        with: { name: clip }
+      - name: Probar el trabajador del paquete
+        run: |
+          B="build/macos/TikTron-$VERSION-macos/tiktron.plugin/Contents"
+          DYLD_FALLBACK_LIBRARY_PATH="$PWD/deps/obs/lib" tests/probar-trabajador.sh "$B/MacOS/tiktron-render" "$B/Resources/modelos/es" salida-macos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: build/macos/*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resultado-macos
+          path: salida-macos
+
+  publicar:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, windows-prueba, linux, macos]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: windows, path: dist }
+      - uses: actions/download-artifact@v4
+        with: { name: linux, path: dist }
+      - uses: actions/download-artifact@v4
+        with: { name: macos, path: dist }
+      - name: Huellas SHA-256
+        run: cd dist && rm -f SHA256SUMS.txt && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Descripcion (cabecera + novedades de esta version)
+        run: scripts/notas-release.sh "${GITHUB_REF_NAME#v}" > notas.md && cat notas.md
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: TikTron ${{ github.ref_name }}
+          body_path: notas.md
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: dist/*

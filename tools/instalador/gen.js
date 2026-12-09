@@ -8,8 +8,8 @@ const welcome = `<body style="margin:0;width:164px;height:314px;background:#1116
 <div style="position:absolute;left:30px;top:50px;width:104px;height:104px">${svg}</div>
 <div style="position:absolute;top:200px;width:100%;text-align:center;color:#e6ebf0;font-weight:bold;font-size:20px;letter-spacing:2px">TIKTRON</div>
 <div style="position:absolute;top:234px;width:100%;text-align:center;color:#7d8896;font-size:8px;letter-spacing:3px">BY DARTHPOTI</div>
-<div style="position:absolute;bottom:0;left:0;width:82px;height:8px;background:#e0505e"></div>
-<div style="position:absolute;bottom:0;left:82px;width:82px;height:8px;background:#9147ff"></div></body>`;
+<div style="position:absolute;bottom:0;left:0;width:82px;height:8px;background:#e5484d"></div>
+<div style="position:absolute;bottom:0;left:82px;width:82px;height:8px;background:#3e8fd6"></div></body>`;
 const header = `<body style="margin:0;width:150px;height:57px;background:#fff;position:relative;overflow:hidden;font-family:${font}">
 <div style="position:absolute;left:8px;top:13px;width:31px;height:31px">${svg}</div>
 <div style="position:absolute;left:45px;top:16px;color:#11161d;font-weight:bold;font-size:14px;letter-spacing:1px">TIKTRON</div>

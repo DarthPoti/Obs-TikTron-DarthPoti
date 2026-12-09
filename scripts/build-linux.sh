@@ -34,7 +34,7 @@ g++ -shared "$OUT"/obj/*.o -o "$PKG/tiktron/bin/64bit/tiktron.so" \
   -lobs -lobs-frontend-api $QTLIBS -lcurl -lm -lpthread
 
 # 2) trabajador (FFmpeg del sistema, el mismo que usa OBS en Linux)
-gcc -O2 -Wall -Wno-unused-parameter -Wno-unused-function -I"$ROOT/include" "$ROOT"/worker/*.c \
+gcc -O2 -Wall -Wno-unused-parameter -Wno-unused-function -DVERSION_TT="\"$VERSION\"" -I"$ROOT/include" "$ROOT"/worker/*.c \
   -o "$PKG/tiktron/bin/64bit/tiktron-render" \
   $(pkg-config --cflags --libs libavformat libavcodec libswscale libswresample libavutil) \
   -L"$VOSK_DIR" -l:libvosk.so -Wl,-rpath,'$ORIGIN' -lm

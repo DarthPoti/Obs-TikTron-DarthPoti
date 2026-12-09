@@ -4,24 +4,47 @@ Plugin de OBS (Windows, macOS y Linux) que convierte tus clips en vídeos vertic
 
 Autor: DarthPoti · Licencia: GPL-3.0-or-later
 
-> Estado: **fase 0** (prueba técnica del trabajador `tiktron-render`). Todavía no hay plugin instalable.
+<p align="center"><img src="assets/tiktron-social-preview-1280x640.png" alt="TikTron by DarthPoti" width="640"></p>
 
-## Cómo funcionará
-- Cada vez que guardas el buffer de repetición (con [Clipatron](https://github.com/DarthPoti/Obs-Clipatron-DarthPoti), una tecla o un Stream Deck), TikTron crea la versión vertical.
-- **Modo automático:** cámara arriba + juego abajo, juego recortado al centro, o juego con fondo desenfocado. La webcam se localiza leyendo tu escena de OBS.
-- **Modo Aitum Vertical:** si usas [Aitum Vertical](https://github.com/Aitum/obs-vertical-canvas), se guarda a la vez el clip de tu lienzo vertical y TikTron solo le añade los subtítulos.
-- Subtítulos de 1 a 5 palabras con la palabra que suena resaltada, transcritos en tu PC con el modelo pequeño de [Vosk](https://alphacephei.com/vosk/) (el mismo de Clipatron y Censortron). También guarda un `.srt`.
-- El vídeo se procesa en un programa aparte con prioridad baja: no puede colgar OBS.
+> Estado: **1.0.0-beta.1** (beta). El logo es provisional.
 
-## Trabajador (fase 0)
+## Qué hace
+- Cada vez que guardas el buffer de repetición (con [Clipatron](https://github.com/DarthPoti/Obs-Clipatron-DarthPoti), una tecla o un Stream Deck), TikTron crea la versión vertical en la carpeta `TikTron` de tus grabaciones (o la que elijas).
+- **Modo automático:** cámara arriba + juego abajo, juego recortado al centro, o juego con fondo desenfocado. La webcam se localiza leyendo tu escena de OBS en el momento del clip.
+- **Modo Aitum Vertical:** si usas [Aitum Vertical](https://github.com/Aitum/obs-vertical-canvas) con el Backtrack encendido, se guarda a la vez el clip de tu lienzo vertical y TikTron solo le añade los subtítulos.
+- Subtítulos de 1 a 5 palabras en mayúsculas con la palabra que suena resaltada, transcritos en tu PC con el modelo pequeño de [Vosk](https://alphacephei.com/vosk/) (español o inglés). También guarda un `.srt` para corregirlos.
+- El vídeo se procesa en un programa aparte (`tiktron-render`) con prioridad baja: no puede colgar OBS y tu directo va primero. Usa la tarjeta gráfica si puede (NVENC, AMF, Quick Sync, VideoToolbox) o x264.
+- Duración: la del clip, hasta 3 minutos.
+
+## Instalación
+Descarga la última versión en [Releases](https://github.com/DarthPoti/Obs-TikTron-DarthPoti/releases).
+- **Windows:** ejecuta el instalador con OBS cerrado.
+- **macOS:** descomprime el zip y abre `instalar.command` (lee `LEEME-PRIMERO.txt` si macOS lo bloquea).
+- **Linux:** descomprime el `.tar.gz` y ejecuta `instalar.sh` (Ubuntu 24.04 o parecido, con FFmpeg 6 del sistema).
+
+Al abrir OBS se muestra una guía. Todo está en **Herramientas › CodePoti › TikTron**: Ajustes, Clips verticales, Convertir el último clip, Guía de uso y Buscar actualizaciones.
+
+## Ajustes
+| Ajuste | De serie |
+|---|---|
+| Convertir cada clip automáticamente | Sí (si no, eliges en el panel cuáles convertir) |
+| Esperar a que acabe el directo | No (convierte durante el directo con prioridad baja) |
+| Disposición | Cámara arriba + juego abajo |
+| Subtítulos / palabras por pantalla / idioma | Sí / 5 / el de OBS (español o inglés) |
+| Color de la palabra que suena | Rojo apagado `#E5484D` |
+| Tu marca en el vídeo | Vacío (opcional) |
+
+## Compilar
+`scripts/build-linux.sh`, `scripts/build-windows.sh` (MinGW, contra el FFmpeg de obs-deps) y `scripts/build-macos.sh`; la ventana de la guía en Windows se compila con MSVC (`scripts/build-guia-windows.cmd`). El workflow `.github/workflows/release.yml` lo hace todo y publica al crear una etiqueta `v*`. Prueba completa con OBS real: `tests/obs_completo.sh`.
+
+El trabajador también se puede usar solo:
 ```
 tiktron-render --entrada clip.mp4 --salida vertical.mp4 --modo camara --cam 40,770,480,270 \
-  --modelo vosk-model-small-es-0.42 --fuente data/fuentes/Oswald-Bold.ttf --palabras 5 --srt clip.srt
+  --modelo modelos/es --fuente data/fuentes/Oswald-Bold.ttf --palabras 5 --srt clip.srt
 ```
-`tiktron-render --probar-encoders` muestra qué codificadores H.264 funcionan en tu equipo. Detalles y medidas en [docs/FASE0.md](docs/FASE0.md).
 
 ## Uso de IA
 Este proyecto se desarrolla con ayuda de IA (Claude, de Anthropic), revisado y probado por DarthPoti.
 
 ## Terceros
-FFmpeg (LGPL/GPL, el que trae OBS), Vosk y sus modelos (Apache-2.0), stb_truetype (dominio público), fuente Oswald (SIL OFL 1.1, `data/fuentes/OFL-Oswald.txt`).
+Ver [TERCEROS.md](TERCEROS.md): FFmpeg (el que trae OBS), Vosk y sus modelos, stb_truetype, fuente Oswald, Qt.

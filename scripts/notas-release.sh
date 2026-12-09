@@ -31,9 +31,9 @@ $NOTAS
 ## Instalación
 - **Windows**: descarga el instalador \`.exe\` y ejecútalo con OBS cerrado (o acepta el aviso de actualización al abrir OBS).
 - **macOS**: descarga el zip de Mac, descomprímelo y abre \`instalar.command\`.
-- **Linux**: descarga el \`.tar.gz\` y sigue la guía.
+- **Linux**: descarga el \`.tar.gz\`, descomprímelo y ejecuta \`instalar.sh\` (Ubuntu 24.04 o parecido).
 
-Guía completa: https://github.com/$REPO/blob/main/GUIA-INSTALACION.md · Historial completo: [CHANGELOG.md](https://github.com/$REPO/blob/main/CHANGELOG.md)
+Más información: [README](https://github.com/$REPO#readme) · Historial completo: [CHANGELOG.md](https://github.com/$REPO/blob/main/CHANGELOG.md)
 
 Desarrollado con ayuda de IA (ver «Uso de IA» en el README).
 MD

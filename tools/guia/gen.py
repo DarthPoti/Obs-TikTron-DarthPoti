@@ -4,48 +4,46 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import os, sys, html
 OUT = os.path.dirname(os.path.abspath(__file__))
-BG, PANEL, PANEL2, RED, PURPLE, BLUE, LIGHT, GREY, GREEN = '#11161d', '#1a212b', '#232c38', '#e0505e', '#9147ff', '#3e8fd6', '#e6ebf0', '#7d8896', '#3fae5b'
+BG, PANEL, PANEL2, LIGHT, GREY, GREEN = '#11161d', '#1a212b', '#232c38', '#e6ebf0', '#7d8896', '#3fae5b'
+RED, BLUE = '#e5484d', '#3e8fd6'          # rojo y azul electricos apagados
+PURPLE = BLUE                               # nombre que usa tools/marca
 
 T = {
  'es': dict(
-  tag='Guarda tus mejores momentos del directo sin tocar nada',
-  b1='Gratis', b2='Voz en tu PC', b3='Clips en Twitch', b4='Win · Mac · Linux',
-  news='NOVEDADES', n1='Clips en tu canal de Twitch', n2='Marcador en el VOD', n3='Guía nueva con imágenes',
-  mixer='Mezclador de audio', mic='Mic/Aux', desk='Audio del escritorio', filt='Filtros', props='Propiedades', hide='Ocultar',
-  afilt='Filtros de audio', f1='Compresor', f2='Supresión de ruido', f3='Puerta de ruido',
-  dest='Dónde guardar el clip', d1='En mi PC (buffer de repetición)', d2='En mi canal de Twitch', d3='En mi PC y en Twitch',
-  dur='Duración del clip', buf='Buffer de repetición: 70 s',
-  tw='Clips en Twitch', conn='Conectar con Twitch', act='twitch.tv/activate', code='Código', ok='Conectado a Twitch como', you='tu_canal', auth='Autorizar',
-  trig='Palabra o frase de activación (trigger)', word='Palabras o frases', say='¡Clip!', saved='Clip guardado',
-  chat='Chat de Twitch', voz='Voz fuerte y gritos', off='Desactivado de serie', learn='Aprende cómo hablas y salta al gritar', spikes='Picos de mensajes y risas', ex='clip, marca eso, menuda jugada', canal='Canal de Twitch', actv='Actividad normal del chat', auto='Automático', sens='Sensibilidad', media='Media', pausa='Pausa entre clips',
-  done='¡LISTO!', folder='Carpeta de grabaciones', hk='Atajo: guardar clip ahora', panel='Panel de creador › Clips',
+  tag='Tus clips, en vertical y con subtítulos, sin tocar nada',
+  b1='Gratis', b2='Sin internet', b3='TikTok · Shorts · Reels', b4='Win · Mac · Linux',
+  news='NOVEDADES', n1='Clips verticales 9:16 automáticos', n2='Subtítulos de 1 a 5 palabras', n3='3 disposiciones + Aitum Vertical',
+  save='Guardar repetición', saved='Clip guardado', anyway='Clipatron · tecla · Stream Deck', low='prioridad baja: tu directo va primero',
+  aj='Ajustes', l1='Cámara arriba', l2='Centro', l3='Fondo desenfocado', disp='Disposición',
+  canvas='Lienzo vertical de Aitum', backtrack='Backtrack encendido', only='+ solo subtítulos',
+  cap1='A JUGAR UN', cap2='PARTIDO', cap3='MUY', lang='Idioma de la voz', es='Español', words='Palabras por pantalla', color='Color de la palabra que suena',
+  clips='Clips verticales', st1='Listo', st2='Convirtiendo', st3='En cola', open='Abrir carpeta', see='Ver vídeo', conv='Convertir un vídeo…', done='¡LISTO!',
  ),
  'en': dict(
-  tag='Saves your best stream moments hands-free',
-  b1='Free', b2='Voice on your PC', b3='Twitch clips', b4='Win · Mac · Linux',
-  news="WHAT'S NEW", n1='Clips on your Twitch channel', n2='VOD marker', n3='New guide with pictures',
-  mixer='Audio Mixer', mic='Mic/Aux', desk='Desktop Audio', filt='Filters', props='Properties', hide='Hide',
-  afilt='Audio filters', f1='Compressor', f2='Noise Suppression', f3='Noise Gate',
-  dest='Where to save the clip', d1='On my PC (replay buffer)', d2='On my Twitch channel', d3='On my PC and on Twitch',
-  dur='Clip length', buf='Replay buffer: 70 s',
-  tw='Twitch clips', conn='Connect to Twitch', act='twitch.tv/activate', code='Code', ok='Connected to Twitch as', you='your_channel', auth='Authorize',
-  trig='Trigger word or phrase', word='Words or phrases', say='Clip!', saved='Clip saved',
-  chat='Twitch chat', voz='Loud voice and shouts', off='Off by default', learn='Learns how you talk, fires on shouts', spikes='Message spikes and laughter', ex='clip, marca eso, menuda jugada', canal='Twitch channel', actv='Usual chat activity', auto='Automatic', sens='Sensitivity', media='Medium', pausa='Pause between clips',
-  done='ALL SET!', folder='Recordings folder', hk='Hotkey: save clip now', panel='Creator Dashboard › Clips',
+  tag='Your clips, vertical and captioned, hands-free',
+  b1='Free', b2='Offline', b3='TikTok · Shorts · Reels', b4='Win · Mac · Linux',
+  news="WHAT'S NEW", n1='Automatic 9:16 vertical clips', n2='Captions of 1 to 5 words', n3='3 layouts + Aitum Vertical',
+  save='Save Replay', saved='Clip saved', anyway='Clipatron · hotkey · Stream Deck', low='low priority: your stream comes first',
+  aj='Settings', l1='Camera on top', l2='Center', l3='Blurred background', disp='Layout',
+  canvas='Aitum vertical canvas', backtrack='Backtrack on', only='+ captions only',
+  cap1="LET'S PLAY A", cap2='GREAT', cap3='MATCH', lang='Speech language', es='English', words='Words on screen', color='Spoken word color',
+  clips='Vertical clips', st1='Done', st2='Converting', st3='Queued', open='Open folder', see='Watch video', conv='Convert a video…', done='ALL SET!',
  ),
 }
 
 ICON = f'''<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
-<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{RED}"/><stop offset="1" stop-color="{PURPLE}"/></linearGradient></defs>
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{RED}"/><stop offset="1" stop-color="{BLUE}"/></linearGradient></defs>
 <rect x="6" y="6" width="88" height="88" rx="20" fill="url(#g)"/>
-<path d="M22 30 v-8 h12 M78 30 v-8 h-12 M22 70 v8 h12 M78 70 v8 h-12" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round"/>
-<path d="M42 36 L66 50 L42 64 Z" fill="#fff"/></svg>'''
+<rect x="33" y="17" width="34" height="66" rx="7" fill="none" stroke="#fff" stroke-width="5"/>
+<path d="M45 33 L58 41 L45 49 Z" fill="#fff"/>
+<rect x="39" y="58" width="9" height="5" rx="2" fill="#fff"/><rect x="50" y="58" width="11" height="5" rx="2" fill="#11161d"/>
+<rect x="39" y="66" width="22" height="5" rx="2" fill="#fff" opacity=".75"/></svg>'''
 
 CSS = f'''
 *{{box-sizing:border-box;margin:0;padding:0}}
 body{{width:560px;height:260px;overflow:hidden;background:{BG};font-family:'DejaVu Sans',sans-serif;color:{LIGHT}}}
 #stage{{position:relative;width:560px;height:260px;overflow:hidden;
- background:radial-gradient(ellipse at 80% 0%,#2a1d3f 0%,transparent 60%),radial-gradient(ellipse at 0% 100%,#2a1a20 0%,transparent 55%),{BG}}}
+ background:radial-gradient(ellipse at 80% 0%,#1d2a3f 0%,transparent 60%),radial-gradient(ellipse at 0% 100%,#2a1a20 0%,transparent 55%),{BG}}}
 .grid{{position:absolute;inset:0;background-image:linear-gradient(#ffffff08 1px,transparent 1px),linear-gradient(90deg,#ffffff08 1px,transparent 1px);background-size:20px 20px}}
 .logo{{font-weight:bold;letter-spacing:4px}}
 .win{{position:absolute;background:{PANEL};border:1px solid #2e3947;border-radius:6px;box-shadow:0 10px 30px #0008}}
@@ -53,20 +51,45 @@ body{{width:560px;height:260px;overflow:hidden;background:{BG};font-family:'Deja
 .hl{{outline:2px solid {RED};outline-offset:2px;border-radius:4px;box-shadow:0 0 14px {RED}99}}
 .btn{{display:inline-block;background:#2b3542;border:1px solid #3a4655;border-radius:4px;padding:4px 10px;font-size:10px;color:{LIGHT}}}
 .arrow{{position:absolute;color:{RED};font-size:26px;font-weight:bold}}
-.num{{position:absolute;width:20px;height:20px;border-radius:50%;background:{RED};color:#fff;font:bold 11px/20px 'DejaVu Sans';text-align:center;box-shadow:0 2px 8px #0008}}
-.meter{{height:6px;border-radius:3px;background:linear-gradient(90deg,#3fae5b 0 55%,#d8b33a 55% 75%,#c9473f 75%);}}
 .row{{display:flex;align-items:center;margin:8px 0;font-size:11px}}
-.lab{{width:150px;text-align:right;color:#aab4c0;padding-right:12px}}
+.lab{{width:170px;text-align:right;color:#aab4c0;padding-right:12px}}
+.phone{{position:absolute;border:3px solid #cfd6de;border-radius:12px;background:#000;overflow:hidden;box-shadow:0 10px 30px #000a}}
+.game{{position:absolute;background:linear-gradient(160deg,#2c5a3a 0%,#4b8a3c 35%,#c9a24a 36%,#7a5a2a 60%,#2a3a5a 100%)}}
+.cam{{position:absolute;background:radial-gradient(circle at 50% 40%,#d9b38c 0 18%,transparent 19%),radial-gradient(ellipse at 50% 100%,#3e8fd6 0 45%,transparent 46%),#24303d}}
+.cap{{position:absolute;left:0;right:0;text-align:center;font:bold 11px 'DejaVu Sans Condensed','DejaVu Sans';color:#fff;text-shadow:0 0 3px #000,0 0 3px #000;letter-spacing:.5px}}
+.cap b{{color:{RED}}}
 '''
 
 def page(body):
     return f'<!DOCTYPE html><html><head><meta charset="utf-8"><style>{CSS}</style></head><body><div id="stage"><div class="grid"></div>{body}</div></body></html>'
 
 def e(s): return html.escape(s)
-def combo(v, w=190): return f'<span class="btn" style="min-width:{w}px;display:inline-flex;justify-content:space-between">{e(v)}<span>▾</span></span>'
-def field(v, w=190): return f'<span class="btn" style="min-width:{w}px;background:#141a22">{e(v)}</span>'
+def combo(v, w=150): return f'<span class="btn" style="min-width:{w}px;display:inline-flex;justify-content:space-between">{e(v)}<span>▾</span></span>'
 def row(label, ctl, hl=''): return f'<div class="row"><div class="lab">{e(label)}</div><div class="{hl}">{ctl}</div></div>'
-CHECK = f'<span style="display:inline-block;width:13px;height:13px;background:{BLUE};border-radius:3px;color:#fff;font-size:10px;line-height:13px;text-align:center">✓</span>'
+
+def cap(t, top, size=11):
+    return f'<div class="cap" style="top:{top}px;font-size:{size}px">{e(t["cap1"])} <b>{e(t["cap2"])}</b> {e(t["cap3"])}</div>'
+
+def phone(x, y, w, layout, t, size=11):
+    h = int(w * 16 / 9)
+    if layout == 'camara':
+        ch = int(h * 0.35)
+        inner = f'<div class="cam" style="left:0;top:0;width:100%;height:{ch}px"></div><div style="position:absolute;top:{ch}px;left:0;right:0;height:2px;background:{RED}"></div><div class="game" style="left:-40%;top:{ch+2}px;width:180%;height:{h-ch}px"></div>'
+        c = cap(t, ch + 8, size)
+    elif layout == 'centro':
+        inner = f'<div class="game" style="left:-120%;top:0;width:340%;height:100%"></div>'
+        c = cap(t, int(h * 0.68), size)
+    elif layout == 'desenfoque':
+        gh = int(w * 9 / 16)
+        inner = (f'<div class="game" style="left:-120%;top:0;width:340%;height:100%;filter:blur(8px);opacity:.8"></div>'
+                 f'<div class="game" style="left:0;top:{(h-gh)//2}px;width:100%;height:{gh}px"></div>'
+                 f'<div class="cam" style="left:4px;top:{(h-gh)//2+gh-gh//3-4}px;width:{w//3}px;height:{gh//3}px;border:1px solid #fff"></div>')
+        c = cap(t, (h + gh) // 2 + 8, size)
+    else:  # aitum
+        inner = (f'<div class="game" style="left:-120%;top:{int(h*0.30)}px;width:340%;height:{int(h*0.70)}px"></div>'
+                 f'<div class="cam" style="left:{w//6}px;top:8px;width:{w*2//3}px;height:{int(h*0.25)}px;border-radius:8px;border:2px solid {BLUE}"></div>')
+        c = ''
+    return f'<div class="phone" style="left:{x}px;top:{y}px;width:{w}px;height:{h}px">{inner}{c}</div>', h
 
 def logo(x, y, h):
     return f'''<div style="position:absolute;left:{x}px;top:{y}px;display:flex;align-items:center;gap:14px">
@@ -90,125 +113,79 @@ def news(t, ver):
 </div>''')
 
 def p2(t):
+    ph, _ = phone(436, 32, 112 * 9 // 16 + 46, 'camara', t, 8)
     return page(f'''
-<div class="win" style="left:22px;top:30px;width:250px;height:200px">
- <div class="wt">{e(t['mixer'])}</div>
- <div style="padding:12px 12px 0">
-  <div style="display:flex;justify-content:space-between;font-size:11px"><b>{e(t['mic'])}</b><span class="hl" style="padding:0 4px">⚙</span></div>
-  <div class="meter" style="margin:8px 0 14px"></div>
-  <div style="display:flex;justify-content:space-between;font-size:11px;color:#aab4c0"><span>{e(t['desk'])}</span><span>⚙</span></div>
-  <div class="meter" style="margin:8px 0;width:60%"></div>
- </div>
- <div class="win" style="left:150px;top:58px;width:118px;font-size:11px;padding:4px 0">
-  <div style="padding:4px 10px;color:#aab4c0">{e(t['hide'])}</div>
-  <div style="padding:4px 10px;background:{BLUE};color:#fff">{e(t['filt'])}</div>
-  <div style="padding:4px 10px;color:#aab4c0">{e(t['props'])}</div>
- </div>
+<div class="win" style="left:18px;top:52px;width:170px;height:150px">
+ <div class="wt">OBS</div>
+ <div class="game" style="left:10px;top:32px;width:150px;height:84px;border-radius:3px"></div>
+ <div class="cam" style="left:16px;top:84px;width:44px;height:26px;border:1px solid #fff"></div>
+ <div style="position:absolute;left:10px;bottom:8px"><span class="btn hl">⟲ {e(t['save'])}</span></div>
 </div>
-<div class="num" style="left:160px;top:44px">1</div>
-<div class="arrow" style="left:282px;top:104px">➜</div>
-<div class="win" style="left:318px;top:30px;width:222px;height:200px">
- <div class="wt">{e(t['afilt'])} — {e(t['mic'])}</div>
- <div style="position:absolute;left:10px;bottom:10px"><span class="btn hl" style="font-size:13px;padding:1px 9px">+</span></div>
- <div class="win" style="left:28px;top:70px;width:184px;font-size:10.5px;padding:4px 0">
-  <div style="padding:4px 10px;color:#aab4c0">{e(t['f1'])}</div>
-  <div style="padding:5px 10px;background:{BLUE};color:#fff;font-weight:bold">TikTron by DarthPoti</div>
-  <div style="padding:4px 10px;color:#aab4c0">{e(t['f2'])}</div>
-  <div style="padding:4px 10px;color:#aab4c0">{e(t['f3'])}</div>
- </div>
+<div style="position:absolute;left:18px;top:214px;width:170px;text-align:center;font-size:10px;color:#aab4c0">{e(t['anyway'])}</div>
+<div class="arrow" style="left:200px;top:110px">➜</div>
+<div style="position:absolute;left:240px;top:86px;width:170px;text-align:center">
+ <div style="width:60px;height:60px;margin:0 auto">{ICON}</div>
+ <div style="font-size:11px;margin-top:8px">{e(t['saved'])} → 9:16</div>
+ <div style="font-size:9.5px;color:{GREEN};margin-top:4px">{e(t['low'])}</div>
 </div>
-<div class="num" style="left:362px;top:203px">2</div>
-<div class="num" style="left:500px;top:100px">3</div>''')
+<div class="arrow" style="left:414px;top:110px">➜</div>
+{ph}''')
 
 def p3(t):
-    opts = ''.join(f'<div style="padding:5px 10px;{"background:"+BLUE+";color:#fff;font-weight:bold" if i == 2 else "color:#aab4c0"}">{e(o)}</div>' for i, o in enumerate((t['d1'], t['d2'], t['d3'])))
-    slider = f'<div style="display:flex;align-items:center;gap:8px"><div style="width:120px;height:4px;background:#3a4655;border-radius:2px;position:relative"><div style="width:45%;height:4px;background:{BLUE};border-radius:2px"></div><div style="position:absolute;left:42%;top:-5px;width:14px;height:14px;border-radius:50%;background:{LIGHT}"></div></div><span class="btn">60 s</span></div>'
-    return page(f'''
-<div class="win" style="left:30px;top:16px;width:500px;height:228px">
- <div class="wt">TikTron by DarthPoti</div>
- <div style="padding:8px 14px">
-  {row(t['dest'], combo(t['d3'], 220), 'hl')}
-  <div style="height:86px"></div>
-  {row(t['dur'], slider)}
-  <div class="row"><div class="lab"></div><div style="color:{GREEN};font-size:11px">✓ {e(t['buf'])}</div></div>
- </div>
- <div class="win" style="left:176px;top:62px;width:226px;font-size:10.5px;padding:4px 0">{opts}</div>
-</div>''')
+    out = ''
+    for i, (lay, lab) in enumerate((('camara', t['l1']), ('centro', t['l2']), ('desenfoque', t['l3']))):
+        x = 60 + i * 170
+        ph, h = phone(x + 10, 18, 110, lay, t, 8)
+        sel = 'hl' if i == 0 else ''
+        out += ph + f'<div style="position:absolute;left:{x-20}px;top:{18+h+10}px;width:170px;text-align:center;font-size:11px"><span class="{sel}" style="padding:1px 6px">{e(lab)}</span></div>'
+    return page(out)
 
 def p4(t):
-    return page(f'''
-<div class="win" style="left:20px;top:28px;width:250px;height:204px">
- <div class="wt">{e(t['tw'])}</div>
- <div style="padding:16px 14px;text-align:center">
-  <span class="btn hl" style="padding:7px 16px;font-size:12px">{e(t['conn'])}</span>
-  <div style="margin-top:46px;font-size:11px;color:{GREEN}">✓ {e(t['ok'])} <b>{e(t['you'])}</b></div>
- </div>
+    a, h = phone(40, 22, 112, 'aitum', t)
+    b, _ = phone(330, 22, 112, 'aitum', t, 8)
+    b = b[:-6] + cap(t, int(h * 0.66), 8) + '</div>'
+    return page(f'''{a}
+<div style="position:absolute;left:40px;top:{22+h+8}px;width:112px;text-align:center;font-size:10px;color:#aab4c0">{e(t['canvas'])}</div>
+<div style="position:absolute;left:176px;top:84px;width:130px;text-align:center">
+ <div class="arrow" style="position:static">➜</div>
+ <div style="font-size:11px;color:{GREEN};margin-top:2px">✓ {e(t['backtrack'])}</div>
+ <div style="font-size:11px;margin-top:6px">{e(t['only'])}</div>
 </div>
-<div class="num" style="left:52px;top:60px">1</div>
-<div class="num" style="left:136px;top:176px">3</div>
-<div class="arrow" style="left:282px;top:104px">➜</div>
-<div class="win" style="left:320px;top:28px;width:220px;height:204px">
- <div class="wt">🌐 {e(t['act'])}</div>
- <div style="padding:14px;text-align:center">
-  <div style="width:40px;height:40px;margin:0 auto;border-radius:8px;background:{PURPLE};color:#fff;font-size:22px;line-height:40px">🔒</div>
-  <div style="font-size:11px;color:#aab4c0;margin-top:10px">{e(t['code'])}</div>
-  <div style="font:bold 22px 'DejaVu Sans Mono';letter-spacing:4px;margin:4px 0 12px">ABCD-EFGH</div>
-  <span class="btn hl" style="background:{PURPLE};border-color:{PURPLE};padding:6px 16px;font-size:12px">{e(t['auth'])}</span>
- </div>
-</div>
-<div class="num" style="left:504px;top:186px">2</div>''')
+{b}
+<div style="position:absolute;left:330px;top:{22+h+8}px;width:112px;text-align:center;font-size:10px;color:#aab4c0">TikTron</div>''')
 
 def p5(t):
-    return page(f'''
-<div class="win" style="left:20px;top:40px;width:330px;height:150px">
- <div class="wt">☑ {e(t['trig'])}</div>
- <div style="padding:22px 10px">{row(t['word'], field(t['ex'], 200), 'hl')}</div>
-</div>
-<div style="position:absolute;left:378px;top:34px;width:150px;height:70px;background:{LIGHT};color:{BG};border-radius:16px;font:bold 26px/70px 'DejaVu Sans';text-align:center">🎙 {e(t['say'])}</div>
-<div style="position:absolute;left:420px;top:100px;width:0;height:0;border-left:12px solid transparent;border-right:12px solid transparent;border-top:16px solid {LIGHT}"></div>
-<div style="position:absolute;left:370px;top:150px;width:170px;padding:10px;border:2px solid {GREEN};border-radius:8px;font-size:12px;text-align:center">✓ {e(t['saved'])}<div style="font:10px 'DejaVu Sans Mono';color:#aab4c0;margin-top:4px">TikTron … .mkv</div></div>''')
+    ph, h = phone(32, 18, 124, 'camara', t, 10)
+    sw = ''.join(f'<span style="display:inline-block;width:16px;height:16px;border-radius:3px;background:{c};margin-right:6px;{"outline:2px solid #fff" if i == 0 else ""}"></span>' for i, c in enumerate((RED, BLUE, '#d8b33a', GREEN)))
+    return page(f'''{ph}
+<div class="win" style="left:190px;top:40px;width:350px;height:170px">
+ <div class="wt">TikTron › {e(t['aj'])}</div>
+ <div style="padding:14px 6px">
+  {row(t['words'], combo('5', 60), 'hl')}
+  {row(t['lang'], combo(t['es'], 110))}
+  {row(t['color'], sw)}
+ </div>
+</div>''')
 
 def p6(t):
-    box = f'<span class="hl" style="display:inline-block;width:13px;height:13px;border:1px solid #6b7889;border-radius:3px;background:#141a22;vertical-align:-2px"></span>'
-    def grp(title, sub):
-        return f'''<div style="margin:10px 0 4px;font-size:12px;font-weight:bold">{box}&nbsp; {e(title)}</div>
-  <div style="margin-left:24px;font-size:10.5px;color:#aab4c0">{e(sub)} · <span style="color:{RED}">{e(t['off'])}</span></div>'''
+    rows = ''
+    for nm, st, col, pr in (('Replay 21-14-03', t['st1'], GREEN, 100), ('Replay 21-42-51', t['st2'], BLUE, 42), ('Replay 21-50-10', t['st3'], GREY, 0)):
+        rows += f'''<div style="display:flex;align-items:center;font-size:10.5px;padding:6px 10px;border-bottom:1px solid #2e3947">
+<span style="width:150px">🎞 {e(nm)}</span><span style="width:96px;color:{col}">{e(st)}</span>
+<span style="flex:1;height:8px;background:#2b3542;border-radius:4px;overflow:hidden"><span style="display:block;width:{pr}%;height:8px;background:{col}"></span></span></div>'''
     return page(f'''
-<div class="win" style="left:30px;top:14px;width:500px;height:232px">
- <div class="wt">TikTron by DarthPoti</div>
- <div style="padding:6px 14px">
-  {grp(t['voz'], t['learn'])}
-  <div style="border-top:1px solid #2e3947;margin:12px 0 4px"></div>
-  {grp(t['chat'], t['spikes'])}
-  <div style="margin-left:24px">{row(t['canal'], field(t['you'], 160))}</div>
-  <div style="border-top:1px solid #2e3947;margin:8px 0"></div>
-  {row(t['sens'], combo(t['media'], 120))}
- </div>
-</div>
-<div class="num" style="left:14px;top:50px">1</div>
-<div class="num" style="left:14px;top:102px">2</div>''')
-
-def p7(t):
-    return page(f'''
-<div style="position:absolute;top:22px;width:100%;text-align:center;font-weight:bold;font-size:30px;letter-spacing:4px;color:{GREEN}">{e(t['done'])}</div>
-<div class="win" style="left:30px;top:84px;width:240px;height:120px">
- <div class="wt">📁 {e(t['folder'])}</div>
- <div style="padding:10px;font:10px 'DejaVu Sans Mono';line-height:18px;color:#cfd6de">🎞 TikTron 21-14-03 - palabra.mkv<br>🎞 TikTron 21-42-51 - palabra.mkv<br>📄 TikTron-registro.csv</div>
-</div>
-<div class="win" style="left:290px;top:84px;width:240px;height:120px">
- <div class="wt" style="color:#d6c8ff">🟣 {e(t['panel'])}</div>
- <div style="padding:12px;display:flex;gap:10px">
-  <div style="width:84px;height:50px;border-radius:4px;background:linear-gradient(135deg,{PURPLE},{RED})"></div>
-  <div style="width:84px;height:50px;border-radius:4px;background:linear-gradient(135deg,{BLUE},{PURPLE})"></div>
- </div>
-</div>
-<div style="position:absolute;top:220px;width:100%;text-align:center;font-size:12px;color:#aab4c0">⌨ {e(t['hk'])}</div>''')
+<div style="position:absolute;top:10px;width:100%;text-align:center;font-weight:bold;font-size:22px;letter-spacing:4px;color:{GREEN}">{e(t['done'])}</div>
+<div class="win" style="left:40px;top:46px;width:480px;height:196px">
+ <div class="wt">TikTron › {e(t['clips'])}</div>
+ {rows}
+ <div style="position:absolute;left:10px;bottom:10px;display:flex;gap:8px"><span class="btn hl">{e(t['conv'])}</span><span class="btn">{e(t['open'])}</span><span class="btn">{e(t['see'])}</span></div>
+</div>''')
 
 if __name__ == '__main__':
     ver = sys.argv[1] if len(sys.argv) > 1 else '1.0.0-beta.1'
     for lang, t in T.items():
         pages = {'paso-1': p1(t), 'paso-2': p2(t), 'paso-3': p3(t), 'paso-4': p4(t),
-                 'paso-5': p5(t), 'paso-6': p6(t), 'paso-7': p7(t), 'novedades': news(t, ver)}
+                 'paso-5': p5(t), 'paso-6': p6(t), 'novedades': news(t, ver)}
         for name, h in pages.items():
             with open(os.path.join(OUT, f'{lang}-{name}.html'), 'w', encoding='utf-8') as f:
                 f.write(h)

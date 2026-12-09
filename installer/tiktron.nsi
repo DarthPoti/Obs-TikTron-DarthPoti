@@ -44,7 +44,7 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 !define MUI_HEADERIMAGE_BITMAP "${__FILEDIR__}\instalador-cabecera.bmp"
 !define MUI_HEADERIMAGE_UNBITMAP "${__FILEDIR__}\instalador-cabecera.bmp"
 !define MUI_WELCOMEPAGE_TITLE "TikTron by DarthPoti ${VERSION}"
-!define MUI_WELCOMEPAGE_TEXT "Este asistente instalará TikTron, el plugin de OBS que detecta los mejores momentos de tu directo y guarda los clips solo.$\r$\n$\r$\nSi OBS está abierto, te pedirá que lo cierres antes de copiar los archivos."
+!define MUI_WELCOMEPAGE_TEXT "Este asistente instalará TikTron, el plugin de OBS que convierte tus clips en vídeos verticales 9:16 con subtítulos automáticos, listos para TikTok, YouTube Shorts e Instagram Reels.$\r$\n$\r$\nSi OBS está abierto, te pedirá que lo cierres antes de copiar los archivos."
 !define MUI_DIRECTORYPAGE_TEXT_TOP "Elige la carpeta donde está instalado OBS Studio (la que contiene bin, data y obs-plugins)."
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_TEXT "Abrir OBS Studio"
@@ -98,6 +98,7 @@ Section "TikTron" SecMain
   !insertmacro EsperarOBS
   SetOutPath "$INSTDIR\obs-plugins\64bit"
   File "${PKG}\obs-plugins\64bit\*.dll"
+  File "${PKG}\obs-plugins\64bit\tiktron-render.exe"
   SetOutPath "$INSTDIR\data\obs-plugins\tiktron"
   File /r "${PKG}\data\obs-plugins\tiktron\*.*"
   SetOutPath "$INSTDIR\data\obs-plugins\tiktron"
@@ -119,9 +120,13 @@ Section "Uninstall"
   ; $INSTDIR aqui es la carpeta del desinstalador
   StrCpy $3 "$INSTDIR\..\..\.."
   Delete "$3\obs-plugins\64bit\tiktron.dll"
-  ; libvosk.dll se comparte con Censortron: solo se borra si no esta instalado
-  IfFileExists "$3\obs-plugins\64bit\censortron.dll" +2
+  Delete "$3\obs-plugins\64bit\tiktron-render.exe"
+  Delete "$3\obs-plugins\64bit\tiktron-guia.dll"
+  ; libvosk.dll se comparte con Censortron y Clipatron: solo se borra si ninguno esta instalado
+  IfFileExists "$3\obs-plugins\64bit\censortron.dll" vosk_compartida
+  IfFileExists "$3\obs-plugins\64bit\clipatron.dll" vosk_compartida
     Delete "$3\obs-plugins\64bit\libvosk.dll"
+  vosk_compartida:
   ; las DLL de MinGW se dejan por si otro plugin las usa
   RMDir /r "$3\data\obs-plugins\tiktron"
   DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\TikTron"

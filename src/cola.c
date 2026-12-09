@@ -15,6 +15,9 @@
 #include <stdlib.h>
 #include <time.h>
 #include <sys/stat.h>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 #include "cola.h"
 #include "ajustes.h"
 #include "proceso.h"
@@ -223,6 +226,8 @@ void tk_cola_directo(bool v)
 
 /* El buffer de OBS o Clipatron pueden renombrar el clip justo despues de
  * guardarlo: si ya no esta, se busca el video mas reciente de esa carpeta. */
+static time_t hora_modificacion(const char *p);
+
 static bool buscar_renombrado(char *ruta, size_t cap)
 {
 	if (os_file_exists(ruta))
@@ -261,9 +266,9 @@ static bool buscar_renombrado(char *ruta, size_t cap)
 			continue;
 		char p[1024];
 		snprintf(p, sizeof(p), "%s/%s", dir, e->d_name);
-		struct stat st;
-		if (os_stat(p, &st) == 0 && st.st_mtime > mejor && ahora - st.st_mtime < 60) {
-			mejor = st.st_mtime;
+		time_t m = hora_modificacion(p);
+		if (m > mejor && ahora - m < 60) {
+			mejor = m;
 			snprintf(elegido, sizeof(elegido), "%s", p);
 		}
 	}
@@ -272,6 +277,28 @@ static bool buscar_renombrado(char *ruta, size_t cap)
 		return false;
 	snprintf(ruta, cap, "%s", elegido);
 	return true;
+}
+
+/* hora de modificacion (segundos unix). Sin os_stat: en Windows su struct stat
+ * es la del CRT de OBS y no coincide con la de MinGW. */
+static time_t hora_modificacion(const char *p)
+{
+#ifdef _WIN32
+	wchar_t *w = NULL;
+	time_t r = 0;
+	if (os_utf8_to_wcs_ptr(p, 0, &w) && w) {
+		WIN32_FILE_ATTRIBUTE_DATA a;
+		if (GetFileAttributesExW(w, GetFileExInfoStandard, &a)) {
+			ULONGLONG t = ((ULONGLONG)a.ftLastWriteTime.dwHighDateTime << 32) | a.ftLastWriteTime.dwLowDateTime;
+			r = (time_t)(t / 10000000ULL - 11644473600ULL);
+		}
+	}
+	bfree(w);
+	return r;
+#else
+	struct stat st;
+	return stat(p, &st) == 0 ? st.st_mtime : 0;
+#endif
 }
 
 /* espera a que el archivo deje de crecer (lo puede estar escribiendo OBS) */
