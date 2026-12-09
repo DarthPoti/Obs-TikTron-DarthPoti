@@ -3,3 +3,4 @@ deps/
 *.o
 salida-*/
 clip-prueba.mp4
+__pycache__/
