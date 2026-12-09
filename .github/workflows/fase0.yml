@@ -1,0 +1,147 @@
+# TikTron by DarthPoti - fase 0: compila el trabajador tiktron-render en
+# Windows, macOS y Linux contra el FFmpeg de OBS 33 y lo prueba con un clip.
+name: Fase 0 (trabajador)
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  workflow_dispatch:
+
+env:
+  # obs-deps que usa OBS 33.0.x (CMakePresets.json de obs-studio 33.0.1)
+  OBS_DEPS: 2026-10-23
+  MODEL: vosk-model-small-es-0.42
+
+jobs:
+  clip:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng
+      - name: Pruebas del nucleo
+        run: gcc -Wall -O1 tests/test_subtitulos.c worker/subtitulos.c -o test_sub && ./test_sub
+      - run: tests/crear-clip.sh clip-prueba.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clip
+          path: clip-prueba.mp4
+
+  linux:
+    needs: clip
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libavcodec-dev libavformat-dev libswscale-dev libswresample-dev libavutil-dev ffmpeg
+          mkdir -p deps && cd deps
+          pip download vosk==0.3.45 --no-deps --platform manylinux_2_12_x86_64 --only-binary=:all: -d .
+          python3 -m zipfile -e vosk-0.3.45-*.whl whl
+          curl -fsSL -o modelo.zip "https://alphacephei.com/vosk/models/$MODEL.zip"
+          python3 -m zipfile -e modelo.zip .
+      - name: Compilar
+        run: |
+          mkdir -p build
+          gcc -O2 -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -Iinclude worker/*.c -o build/tiktron-render \
+            $(pkg-config --cflags --libs libavformat libavcodec libswscale libswresample libavutil) \
+            -Ldeps/whl/vosk -lvosk -Wl,-rpath,'$ORIGIN' -lm
+          cp deps/whl/vosk/libvosk.so build/
+      - uses: actions/download-artifact@v4
+        with:
+          name: clip
+      - name: Probar
+        run: tests/probar-trabajador.sh build/tiktron-render "deps/$MODEL" salida-linux
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resultado-linux
+          path: salida-linux
+
+  windows-compilar:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencias (FFmpeg de OBS 33 y Vosk)
+        run: |
+          sudo apt-get update && sudo apt-get install -y mingw-w64
+          mkdir -p deps && cd deps
+          curl -fsSL -o obs.zip "https://github.com/obsproject/obs-deps/releases/download/$OBS_DEPS/windows-deps-$OBS_DEPS-x64.zip"
+          python3 -m zipfile -e obs.zip obs
+          pip download vosk==0.3.45 --no-deps --platform win_amd64 --only-binary=:all: -d .
+          python3 -m zipfile -e vosk-0.3.45-py3-none-win_amd64.whl whl
+      - name: Compilar
+        run: |
+          D=deps/obs; mkdir -p build/windows
+          # se enlaza directamente contra las DLL de OBS: usa las que ya trae OBS instalado
+          x86_64-w64-mingw32-gcc -O2 -Wall -Wno-unused-parameter -Wno-unused-function -Iinclude -I$D/include worker/*.c \
+            -o build/windows/tiktron-render.exe $D/bin/avformat-62.dll $D/bin/avcodec-62.dll $D/bin/avutil-60.dll \
+            $D/bin/swscale-9.dll $D/bin/swresample-6.dll deps/whl/vosk/libvosk.dll -lm
+          x86_64-w64-mingw32-objdump -p build/windows/tiktron-render.exe | grep "DLL Name"
+          # para la prueba: las DLL de OBS y de Vosk al lado (en OBS ya estan instaladas)
+          mkdir -p build/prueba && cp build/windows/tiktron-render.exe build/prueba/
+          cp $D/bin/*.dll build/prueba/ 2>/dev/null || true
+          cp deps/whl/vosk/*.dll build/prueba/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-prueba
+          path: build/prueba
+
+  windows:
+    needs: [clip, windows-compilar]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-prueba
+          path: bin
+      - uses: actions/download-artifact@v4
+        with:
+          name: clip
+      - name: Modelo
+        shell: bash
+        run: |
+          curl -fsSL -o modelo.zip "https://alphacephei.com/vosk/models/$MODEL.zip"
+          unzip -q modelo.zip
+      - name: Probar
+        shell: bash
+        run: tests/probar-trabajador.sh bin/tiktron-render.exe "$MODEL" salida-windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resultado-windows
+          path: salida-windows
+
+  macos:
+    needs: clip
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencias (FFmpeg de OBS 33 y Vosk)
+        run: |
+          mkdir -p deps && cd deps
+          curl -fsSL -o obs.tar.xz "https://github.com/obsproject/obs-deps/releases/download/$OBS_DEPS/macos-deps-$OBS_DEPS-universal.tar.xz"
+          mkdir -p obs && tar -xf obs.tar.xz -C obs
+          ls obs/lib | grep -E "libav|libsw" || true
+          python3 -m pip download vosk==0.3.44 --no-deps --platform macosx_10_6_universal2 --only-binary=:all: -d .
+          unzip -q vosk-0.3.44-*.whl -d whl
+          ls whl/vosk
+          curl -fsSL -o modelo.zip "https://alphacephei.com/vosk/models/$MODEL.zip"
+          unzip -q modelo.zip
+      - name: Compilar
+        run: |
+          D=deps/obs; mkdir -p build
+          cp deps/whl/vosk/libvosk.dyld build/libvosk.dylib
+          install_name_tool -id @rpath/libvosk.dylib build/libvosk.dylib
+          clang -O2 -arch arm64 -Wall -Wno-unused-parameter -Wno-unused-function -Iinclude -I$D/include worker/*.c \
+            -o build/tiktron-render -L$D/lib -lavformat -lavcodec -lavutil -lswscale -lswresample \
+            -Lbuild -lvosk -Wl,-rpath,@executable_path -Wl,-rpath,$PWD/$D/lib
+          otool -L build/tiktron-render
+      - uses: actions/download-artifact@v4
+        with:
+          name: clip
+      - name: Probar
+        run: tests/probar-trabajador.sh build/tiktron-render "deps/$MODEL" salida-macos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resultado-macos
+          path: salida-macos
