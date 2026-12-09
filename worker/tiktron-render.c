@@ -52,6 +52,9 @@ typedef struct {
 	int hilos;
 	int sin_subs;
 	int fps; /* 0 = los del clip (max 60) */
+	const char *marca;   /* texto pequeno arriba (marca del streamer) */
+	float cam_rel[4], juego_rel[4]; /* recuadros en fracciones del clip */
+	int hay_cam_rel, hay_juego_rel;
 } opciones;
 
 static double ahora(void)
@@ -78,6 +81,26 @@ static int fallo(const char *m)
 static int leer_rect(const char *s, rect *r)
 {
 	return sscanf(s, "%d,%d,%d,%d", &r->x, &r->y, &r->w, &r->h) == 4 && r->w > 0 && r->h > 0;
+}
+
+static int leer_rel(const char *s, float r[4])
+{
+	return sscanf(s, "%f,%f,%f,%f", &r[0], &r[1], &r[2], &r[3]) == 4 && r[2] > 0.01f && r[3] > 0.01f;
+}
+
+/* recuadro en fracciones (0..1) -> pixeles del clip */
+static rect de_rel(const float r[4], int w, int h)
+{
+	rect o = {(int)(r[0] * w), (int)(r[1] * h), (int)(r[2] * w), (int)(r[3] * h)};
+	if (o.x < 0)
+		o.x = 0;
+	if (o.y < 0)
+		o.y = 0;
+	if (o.x + o.w > w)
+		o.w = w - o.x;
+	if (o.y + o.h > h)
+		o.h = h - o.y;
+	return o;
 }
 
 static int leer_color(const char *s, uint8_t c[3])
@@ -461,6 +484,8 @@ static void uso(void)
 	     "  --modo camara|centro|desenfoque|aitum   disposicion (camara)\n"
 	     "  --cam x,y,w,h      recuadro de la webcam en el clip (px)\n"
 	     "  --juego x,y,w,h    recuadro del juego (todo el clip)\n"
+	     "  --cam-rel / --juego-rel fx,fy,fw,fh  lo mismo en fracciones (0..1)\n"
+	     "  --marca texto      marca pequena arriba (p. ej. tu canal)\n"
 	     "  --modelo carpeta   modelo Vosk pequeno\n"
 	     "  --fuente archivo   fuente .ttf de los subtitulos\n"
 	     "  --palabras 1-5     maximo de palabras por pantalla (5)\n"
@@ -513,6 +538,12 @@ int main(int argc, char **argv)
 			o.hilos = atoi(v);
 		else if (ARG("--resalte"))
 			leer_color(v, o.resalte);
+		else if (ARG("--cam-rel"))
+			o.hay_cam_rel = leer_rel(v, o.cam_rel);
+		else if (ARG("--juego-rel"))
+			o.hay_juego_rel = leer_rel(v, o.juego_rel);
+		else if (ARG("--marca"))
+			o.marca = v;
 		else if (ARG("--cam"))
 			o.hay_cam = leer_rect(v, &o.cam);
 		else if (ARG("--juego"))
@@ -591,7 +622,9 @@ int main(int argc, char **argv)
 	msg("INFO palabras=%d grupos=%d transcripcion=%.2fs", lista.n, ng, t1 - t0);
 
 	tt_fuente *fuente = NULL;
-	if (ng) {
+	if (o.marca && !*o.marca)
+		o.marca = NULL;
+	if ((ng || o.marca) && o.fuente) {
 		fuente = tt_fuente_abrir(o.fuente);
 		if (!fuente)
 			return fallo("no se puede abrir la fuente");
@@ -604,6 +637,13 @@ int main(int argc, char **argv)
 			 .grosor_borde = 7,
 			 .sombra = 6};
 	memcpy(est.resalte, o.resalte, 3);
+	/* marca: pequena, arriba a la izquierda (lejos de los botones de TikTok) */
+	tt_estilo est_marca = est;
+	est_marca.tam = 44;
+	est_marca.grosor_borde = 4;
+	est_marca.sombra = 3;
+	est_marca.centro_y = 0.035f;
+	est_marca.ancho_max = 600;
 
 	/* 3) video */
 	msg("FASE video");
@@ -622,6 +662,14 @@ int main(int argc, char **argv)
 	vdc->thread_count = 2;
 	if (!vdec || avcodec_open2(vdc, vdec, NULL) < 0)
 		return fallo("no se puede leer el video");
+	if (o.hay_cam_rel) {
+		o.cam = de_rel(o.cam_rel, vdc->width, vdc->height);
+		o.hay_cam = o.cam.w > 8 && o.cam.h > 8;
+	}
+	if (o.hay_juego_rel) {
+		o.juego = de_rel(o.juego_rel, vdc->width, vdc->height);
+		o.hay_juego = o.juego.w > 8 && o.juego.h > 8;
+	}
 	AVRational fps = av_guess_frame_rate(in, vst, NULL);
 	if (fps.num <= 0 || fps.den <= 0)
 		fps = (AVRational){30, 1};
@@ -789,6 +837,10 @@ int main(int argc, char **argv)
 					}
 					tt_dibujar(fuente, &est, rgb, OW, OH, OW * 3, pal, n, activa,
 						   tf - grupos[g].ini, t_act);
+				}
+				if (o.marca && fuente) {
+					const char *m[1] = {o.marca};
+					tt_dibujar(fuente, &est_marca, rgb, OW, OH, OW * 3, m, 1, -1, 1.0, 0);
 				}
 				t_texto += ahora() - c1;
 				av_frame_make_writable(salida_f);
