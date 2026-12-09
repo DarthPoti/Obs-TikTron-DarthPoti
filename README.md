@@ -16,7 +16,7 @@ Autor: DarthPoti · Licencia: GPL-3.0-or-later
 ## Trabajador (fase 0)
 ```
 tiktron-render --entrada clip.mp4 --salida vertical.mp4 --modo camara --cam 40,770,480,270 \
-  --modelo vosk-model-small-es-0.42 --fuente data/fuentes/Oswald-Bold.ttf --palabras 3 --srt clip.srt
+  --modelo vosk-model-small-es-0.42 --fuente data/fuentes/Oswald-Bold.ttf --palabras 5 --srt clip.srt
 ```
 `tiktron-render --probar-encoders` muestra qué codificadores H.264 funcionan en tu equipo. Detalles y medidas en [docs/FASE0.md](docs/FASE0.md).
 

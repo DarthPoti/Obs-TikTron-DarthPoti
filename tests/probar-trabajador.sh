@@ -17,7 +17,7 @@ mkdir -p "$OUT"
 for modo in camara centro desenfoque; do
   echo "== modo $modo" | tee -a "$OUT/informe.txt"
   "$BIN" --entrada "$CLIP" --salida "$OUT/vertical-$modo.mp4" --srt "$OUT/subtitulos.srt" \
-    --modo "$modo" --cam 40,770,480,270 --modelo "$MODELO" --fuente "$FUENTE" --palabras 3 \
+    --modo "$modo" --cam 40,770,480,270 --modelo "$MODELO" --fuente "$FUENTE" --palabras 5 \
     | grep -v '^PROGRESO' | tee -a "$OUT/informe.txt"
   grep -q "^LISTO" "$OUT/informe.txt"
 done

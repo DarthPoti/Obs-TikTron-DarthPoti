@@ -379,7 +379,12 @@ static AVCodecContext *abrir_encoder(const opciones *o, AVRational fps, const AV
 		} else if (strcmp(lista[i], "h264_nvenc") == 0) {
 			av_dict_set(&d, "preset", "p4", 0);
 		}
-		if (avcodec_open2(cc, c, &d) == 0) {
+		/* los de hardware que no hay en este equipo fallan: sin ruido en el registro */
+		int nivel = av_log_get_level();
+		av_log_set_level(AV_LOG_QUIET);
+		int ok = avcodec_open2(cc, c, &d) == 0;
+		av_log_set_level(nivel);
+		if (ok) {
 			av_dict_free(&d);
 			*usado = c;
 			snprintf(nombre, cap, "%s", lista[i]);
@@ -458,7 +463,7 @@ static void uso(void)
 	     "  --juego x,y,w,h    recuadro del juego (todo el clip)\n"
 	     "  --modelo carpeta   modelo Vosk pequeno\n"
 	     "  --fuente archivo   fuente .ttf de los subtitulos\n"
-	     "  --palabras 1-5     palabras por pantalla (3)\n"
+	     "  --palabras 1-5     maximo de palabras por pantalla (5)\n"
 	     "  --subs-y 0..1      altura de los subtitulos\n"
 	     "  --resalte RRGGBB   color de la palabra que suena\n"
 	     "  --srt archivo      guarda tambien los subtitulos .srt\n"
@@ -474,7 +479,7 @@ int main(int argc, char **argv)
 {
 	opciones o = {0};
 	o.modo = M_CAMARA;
-	o.palabras = 3;
+	o.palabras = 5;
 	o.subs_y = -1;
 	o.max_seg = 180;
 	o.hilos = 2;
@@ -573,7 +578,7 @@ int main(int argc, char **argv)
 		msg("FASE transcribir");
 		if (transcribir(&o, &lista, &dur_audio))
 			return 1;
-		ng = tt_agrupar(&lista, o.palabras, o.palabras <= 2 ? 16 : (o.palabras == 3 ? 26 : 34), 0.45, &grupos);
+		ng = tt_agrupar(&lista, o.palabras, o.palabras <= 2 ? 16 : (o.palabras == 3 ? 26 : 40), 0.45, &grupos);
 		if (o.srt) {
 			FILE *f = fopen(o.srt, "wb");
 			if (f) {
