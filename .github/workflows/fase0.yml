@@ -34,7 +34,7 @@ jobs:
       - name: Dependencias
         run: |
           sudo apt-get update
-          sudo apt-get install -y libavcodec-dev libavformat-dev libswscale-dev libswresample-dev libavutil-dev ffmpeg
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libavcodec-dev libavformat-dev libswscale-dev libswresample-dev libavutil-dev
           mkdir -p deps && cd deps
           pip download vosk==0.3.45 --no-deps --platform manylinux_2_12_x86_64 --only-binary=:all: -d .
           python3 -m zipfile -e vosk-0.3.45-*.whl whl
