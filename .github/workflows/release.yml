@@ -90,7 +90,8 @@ jobs:
           OBS_LIBOBS=deps/obs-studio/libobs VOSK_DIR=deps/whl/vosk OBS_DEPS_DIR=deps/obs GUIA_DLL=deps/guia/tiktron-guia.dll \
           MODEL_ES="deps/$MODEL_ES" MODEL_EN="deps/$MODEL_EN" scripts/build-windows.sh
       - name: FFmpeg de OBS para probar el trabajador en Windows
-        run: mkdir -p prueba && cp deps/obs/bin/av*.dll deps/obs/bin/sw*.dll prueba/
+        # en OBS estan todas en bin/64bit (FFmpeg necesita tambien x264, zlib...)
+        run: mkdir -p prueba && cp deps/obs/bin/*.dll prueba/
       - uses: actions/upload-artifact@v4
         with:
           name: windows

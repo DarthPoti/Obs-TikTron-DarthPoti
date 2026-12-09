@@ -128,9 +128,9 @@ async def main():
 asyncio.run(main())
 PY
 
-# esperar el vertical (hasta 120 s)
+# esperar el vertical (hasta ESPERA s; en CI, con OBS dibujando por CPU y el trabajador en prioridad baja, tarda mas)
 OK=1
-for i in $(seq 1 120); do
+for i in $(seq 1 "${ESPERA:-360}"); do
   V=$(ls "$REC"/TikTron/*_vertical.mp4 2>/dev/null | head -1)
   if [ -n "$V" ] && grep -q "vertical listo" "$C/logs/"*.txt 2>/dev/null; then OK=0; break; fi
   sleep 1
