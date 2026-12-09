@@ -117,11 +117,25 @@ async def main():
             m = json.loads(await ws.recv())
             if m["op"] == 7 and m["d"]["requestId"] == rid:
                 return m["d"]
-    r = await req("GetReplayBufferStatus"); print("buffer:", r["responseData"])
-    if not r["responseData"].get("outputActive"):
+    # OBS puede tardar en tener el buffer listo (CI lento): esperar hasta 60 s
+    activo = False
+    for _ in range(30):
+        r = await req("GetReplayBufferStatus")
+        print("buffer:", r.get("requestStatus"), r.get("responseData"))
+        if (r.get("responseData") or {}).get("outputActive"):
+            activo = True
+            break
         print(await req("StartReplayBuffer"))
+        await asyncio.sleep(2)
+    if not activo:
+        print("el buffer de repeticion no arranca"); sys.exit(1)
     await asyncio.sleep(14)
-    print("guardar:", (await req("SaveReplayBuffer"))["requestStatus"])
+    for _ in range(5):
+        st = (await req("SaveReplayBuffer"))["requestStatus"]
+        print("guardar:", st)
+        if st.get("result"):
+            break
+        await asyncio.sleep(2)
     await asyncio.sleep(3)
     print("ultimo:", (await req("GetLastReplayBufferReplay")).get("responseData"))
     await ws.close()
