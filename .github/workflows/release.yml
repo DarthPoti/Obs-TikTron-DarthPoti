@@ -119,7 +119,8 @@ jobs:
         shell: bash
         run: |
           V="${{ needs.version.outputs.v }}"
-          cd paq && unzip -q "TikTron-$V-windows-x64.zip" && cd ..
+          # la imagen windows-latest ya no trae unzip en Git Bash
+          (cd paq && python -m zipfile -e "TikTron-$V-windows-x64.zip" .)
           P="paq/TikTron-$V-windows-x64"
           export PATH="$PWD/obsbin:$PATH"
           tests/probar-trabajador.sh "$P/obs-plugins/64bit/tiktron-render.exe" "$P/data/obs-plugins/tiktron/modelos/es" salida-windows
