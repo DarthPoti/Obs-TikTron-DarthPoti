@@ -21,7 +21,7 @@ if [ -z "${NOTAS//[[:space:]]/}" ]; then
 fi
 
 cat <<MD
-<p align="center"><img src="https://github.com/$REPO/raw/main/assets/tiktron-social-preview-1280x640.png" alt="TikTron by DarthPoti" width="720"></p>
+<p align="center"><img src="https://github.com/$REPO/raw/v$V/assets/tiktron-social-preview-1280x640.png" alt="TikTron by DarthPoti" width="720"></p>
 
 # TikTron $V by DarthPoti
 
@@ -33,7 +33,7 @@ $NOTAS
 - **macOS**: descarga el zip de Mac, descomprímelo y abre \`instalar.command\`.
 - **Linux**: descarga el \`.tar.gz\`, descomprímelo y ejecuta \`instalar.sh\` (Ubuntu 24.04 o parecido).
 
-Más información: [README](https://github.com/$REPO#readme) · Historial completo: [CHANGELOG.md](https://github.com/$REPO/blob/main/CHANGELOG.md)
+Más información: [README](https://github.com/$REPO#readme) · Historial completo: [CHANGELOG.md](https://github.com/$REPO/blob/v$V/CHANGELOG.md)
 
 Desarrollado con ayuda de IA (ver «Uso de IA» en el README).
 MD

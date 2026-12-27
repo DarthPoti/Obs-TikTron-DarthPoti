@@ -218,6 +218,21 @@ QString u8(const char *s)
 	return s ? QString::fromUtf8(s) : QString();
 }
 
+/* En Mac, al arrancar, OBS saca su ventana principal despues de avisar de que
+ * ha cargado y tapa la nuestra: se vuelve a traer delante al momento. */
+void al_frente(QWidget *v)
+{
+	v->raise();
+	v->activateWindow();
+	for (int ms : {500, 2000})
+		QTimer::singleShot(ms, v, [v]() {
+			if (v->isVisible() && !v->isActiveWindow()) {
+				v->raise();
+				v->activateWindow();
+			}
+		});
+}
+
 } // namespace
 
 extern "C" int ct_guide_qt_show(int abi, void *parent, const struct ct_guide_labels *labels,
@@ -237,8 +252,7 @@ extern "C" int ct_guide_qt_show(int abi, void *parent, const struct ct_guide_lab
 		v.push_back({u8(pages[i].chip), u8(pages[i].title), u8(pages[i].text), u8(pages[i].image)});
 	g_dialog = new GuideDialog(static_cast<QWidget *>(parent), labels, std::move(v), start);
 	g_dialog->show();
-	g_dialog->raise();
-	g_dialog->activateWindow();
+	al_frente(g_dialog);
 	return 1;
 }
 
@@ -678,7 +692,6 @@ extern "C" int ct_panel_qt_show(int abi, void *parent, const struct ct_panel_des
 	}
 	g_panel = new PanelDialog(static_cast<QWidget *>(parent), d);
 	g_panel->show();
-	g_panel->raise();
-	g_panel->activateWindow();
+	al_frente(g_panel);
 	return 1;
 }

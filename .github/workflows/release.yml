@@ -153,16 +153,6 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "el instalador da error $($p.ExitCode)" }
           Get-ChildItem C:\ProgramData\obs-studio\plugins\tiktron -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize
           pip install websockets
-      - name: Control (OBS sin TikTron)
-        shell: pwsh
-        continue-on-error: true
-        env: { PYTHONUTF8: 1 }
-        run: |
-          Move-Item C:\ProgramData\obs-studio\plugins\tiktron C:\tiktron-aparte
-          python tests/obs_real.py --control --obs C:\obs-real\bin\64bit\obs64.exe --config "$env:APPDATA\obs-studio" --clip clip-prueba.mp4 --salida salida/control
-          $codigo = $LASTEXITCODE
-          Move-Item C:\tiktron-aparte C:\ProgramData\obs-studio\plugins\tiktron
-          exit $codigo
       - name: Probar en OBS
         shell: pwsh
         env: { PYTHONUTF8: 1 }

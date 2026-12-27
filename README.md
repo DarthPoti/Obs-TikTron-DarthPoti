@@ -45,7 +45,7 @@ tiktron-render --entrada clip.mp4 --salida vertical.mp4 --modo camara --cam 40,7
 ```
 
 ## Uso de IA
-Este proyecto se desarrolla con ayuda de IA (Claude, de Anthropic), revisado y probado por DarthPoti.
+Este proyecto se desarrolla con ayuda de IA (Claude, de Anthropic), dirigido por DarthPoti. Cada versión se prueba de forma automática en un OBS real en Windows, macOS y Linux (`tests/obs_real.py`).
 
 ## Terceros
 Ver [TERCEROS.md](TERCEROS.md): FFmpeg (el que trae OBS), Vosk y sus modelos, stb_truetype, fuente Oswald, Qt.

@@ -250,6 +250,7 @@ async def principal():
     nota("      " + next((l for l in r.splitlines() if "OBS 3" in l), "version de OBS desconocida"))
     comprobar("[TikTron] by DarthPoti" in r, "1: OBS carga TikTron")
     comprobar("no se pudo cargar la parte Qt" not in r and "el panel necesita" not in r, "1: ventanas (Qt) cargadas")
+    await asyncio.sleep(5)
     captura("captura-1-guia")
     clip = await guardar_clip(ws)
     comprobar(clip is not None, "1: OBS guarda el clip")
