@@ -164,6 +164,7 @@ jobs:
   linux:
     needs: [version, clip]
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     env:
       VERSION: ${{ needs.version.outputs.v }}
     steps:
@@ -183,8 +184,14 @@ jobs:
         run: VOSK_DIR=deps/whl/vosk MODEL_ES="deps/$MODEL_ES" MODEL_EN="deps/$MODEL_EN" scripts/build-linux.sh
       - uses: actions/download-artifact@v4
         with: { name: clip }
-      - name: Prueba completa con OBS (guardar clip -> video vertical)
-        run: tests/obs_completo.sh "build/linux/TikTron-$VERSION-linux-x86_64/tiktron" clip-prueba.mp4
+      - name: Instalar y probar en OBS
+        run: |
+          (cd "build/linux/TikTron-$VERSION-linux-x86_64" && bash instalar.sh)
+          xvfb-run -a -s "-screen 0 1920x1080x24" python3 tests/obs_real.py --obs /usr/bin/obs --config "$HOME/.config/obs-studio" \
+            --clip clip-prueba.mp4 --salida salida --limite 900
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: obs-real-linux, path: salida }
       - uses: actions/upload-artifact@v4
         with:
           name: linux

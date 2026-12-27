@@ -36,7 +36,7 @@ Al abrir OBS se muestra una guía. Todo está en **Herramientas › CodePoti ›
 | Tu marca en el vídeo | Vacío (opcional) |
 
 ## Compilar
-`scripts/build-linux.sh`, `scripts/build-windows.sh` (MinGW, contra el FFmpeg de obs-deps) y `scripts/build-macos.sh`; la ventana de la guía en Windows se compila con MSVC (`scripts/build-guia-windows.cmd`). El workflow `.github/workflows/release.yml` lo hace todo y publica al crear una etiqueta `v*`. Prueba completa con OBS real: `tests/obs_completo.sh`.
+`scripts/build-linux.sh`, `scripts/build-windows.sh` (MinGW, contra el FFmpeg de obs-deps) y `scripts/build-macos.sh`; la ventana de la guía en Windows se compila con MSVC (`scripts/build-guia-windows.cmd`). El workflow `.github/workflows/release.yml` lo hace todo y publica al crear una etiqueta `v*`. Prueba completa con OBS real: `tests/obs_real.py`.
 
 El trabajador también se puede usar solo:
 ```
