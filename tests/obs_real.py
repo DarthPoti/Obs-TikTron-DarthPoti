@@ -111,6 +111,15 @@ def captura(nombre):
                             f"$i.Save('{destino}')"], timeout=60)
         elif MAC:
             subprocess.run(["screencapture", "-x", destino], timeout=60)
+            # las ventanas de una en una: macOS tapa el centro con sus permisos
+            import Quartz
+            for i, w in enumerate(Quartz.CGWindowListCopyWindowInfo(
+                    Quartz.kCGWindowListOptionOnScreenOnly, Quartz.kCGNullWindowID)):
+                b = w["kCGWindowBounds"]
+                if "OBS" in w.get("kCGWindowOwnerName", "") and b["Height"] > 100:
+                    nota(f"      {nombre}: ventana {i} «{w.get('kCGWindowName', '')}» {b['Width']:.0f}x{b['Height']:.0f}")
+                    subprocess.run(["screencapture", "-x", f"-l{w['kCGWindowNumber']}",
+                                    str(SAL / f"{nombre}-v{i}.png")], timeout=60)
         else:
             subprocess.run(["import", "-window", "root", destino], timeout=60)
     except Exception as e:
@@ -214,6 +223,20 @@ def comprobar_video(patron, nombre, voz=True):
     shutil.copy(v, SAL / f"{nombre}.mp4")
 
 
+async def control():
+    """OBS sin TikTron y con un cliente de obs-websocket que no responde al
+    cierre: para saber si un cierre lento es cosa nuestra o de OBS"""
+    configurar()
+    p = abrir()
+    ws = await conectar(p)
+    await asyncio.sleep(5)
+    comprobar("[TikTron]" not in registro(), "control: OBS sin TikTron")
+    if ws:
+        await pedir(ws, "StopReplayBuffer")
+    await asyncio.sleep(2)
+    cerrar(p, "control", 40)
+
+
 async def principal():
     configurar()
     # 1) primera vez: ajustes de serie + camara elegida; con la guia abierta
@@ -233,6 +256,7 @@ async def principal():
     comprobar(await esperar("vertical listo", LIMITE), "1: TikTron hace solo el vertical")
     await pedir(ws, "StopReplayBuffer")
     await asyncio.sleep(2)
+    await ws.close()
     cerrar(p, "1-guia")
     comprobar_video("*_vertical.mp4", "1-camara")
 
@@ -256,6 +280,7 @@ async def principal():
         captura("captura-2-panel-listo")
         await pedir(ws, "StopReplayBuffer")
         await asyncio.sleep(2)
+        await ws.close()
     cerrar(p, "2-panel")
     comprobar_video("Clipatron*_vertical.mp4", "2-desenfoque")
 
@@ -274,6 +299,7 @@ async def principal():
                 break
             await asyncio.sleep(0.25)
         comprobar(trabajadores(), "3: conversion en marcha al cerrar")
+        await ws.close()
     cerrar(p, "3-cierre")
 
 
@@ -281,13 +307,14 @@ a = argparse.ArgumentParser()
 for o in ("obs", "config", "clip", "salida"):
     a.add_argument("--" + o, required=True)
 a.add_argument("--limite", type=int, default=420)
+a.add_argument("--control", action="store_true", help="solo OBS, sin TikTron instalado")
 a = a.parse_args()
 OBS, CFG, CLIP, SAL = (Path(x).resolve() for x in (a.obs, a.config, a.clip, a.salida))
 LIMITE = a.limite
 SAL.mkdir(parents=True, exist_ok=True)
 REC = Path.home() / "Vídeos de José ñ"
 try:
-    asyncio.run(principal())
+    asyncio.run(control() if a.control else principal())
 finally:
     if WIN:
         subprocess.run(["taskkill", "/F", "/IM", "obs64.exe"], capture_output=True)

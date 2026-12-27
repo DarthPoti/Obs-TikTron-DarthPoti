@@ -134,7 +134,7 @@ jobs:
     # OBS oficial + el instalador de TikTron, como en el PC de cualquiera
     needs: [version, clip, windows]
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -153,6 +153,16 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "el instalador da error $($p.ExitCode)" }
           Get-ChildItem C:\ProgramData\obs-studio\plugins\tiktron -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize
           pip install websockets
+      - name: Control (OBS sin TikTron)
+        shell: pwsh
+        continue-on-error: true
+        env: { PYTHONUTF8: 1 }
+        run: |
+          Move-Item C:\ProgramData\obs-studio\plugins\tiktron C:\tiktron-aparte
+          python tests/obs_real.py --control --obs C:\obs-real\bin\64bit\obs64.exe --config "$env:APPDATA\obs-studio" --clip clip-prueba.mp4 --salida salida/control
+          $codigo = $LASTEXITCODE
+          Move-Item C:\tiktron-aparte C:\ProgramData\obs-studio\plugins\tiktron
+          exit $codigo
       - name: Probar en OBS
         shell: pwsh
         env: { PYTHONUTF8: 1 }
@@ -231,7 +241,7 @@ jobs:
     # OBS oficial + el instalador de TikTron, en un Mac de verdad
     needs: [version, clip, macos]
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -245,7 +255,7 @@ jobs:
           cp -R dmg/OBS.app /Applications/ && hdiutil detach dmg
           ditto -x -k paq/*.zip paq
           bash paq/TikTron-*-macos/instalar.command
-          python3 -m venv venv && venv/bin/pip install websockets
+          python3 -m venv venv && venv/bin/pip install websockets pyobjc-framework-Quartz
       - name: Probar en OBS
         run: venv/bin/python tests/obs_real.py --obs /Applications/OBS.app/Contents/MacOS/OBS --config "$HOME/Library/Application Support/obs-studio" --clip clip-prueba.mp4 --salida salida
       - uses: actions/upload-artifact@v4
