@@ -6,6 +6,10 @@
  * stb_truetype: el contorno sale gratis y es barato por fotograma. */
 #pragma once
 #include <stdint.h>
+#include <stdio.h>
+
+/* fopen con rutas UTF-8 tambien en Windows */
+FILE *tt_abrir(const char *ruta, const char *modo);
 
 typedef struct tt_fuente tt_fuente;
 

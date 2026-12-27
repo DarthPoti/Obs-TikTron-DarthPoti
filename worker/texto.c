@@ -9,6 +9,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 #define PAD 32      /* margen del SDF alrededor de cada letra (px): da para el halo neon */
 #define FILO 128    /* valor del SDF justo en el borde de la letra */
@@ -28,9 +31,19 @@ struct tt_fuente {
 	int reloj;
 };
 
+FILE *tt_abrir(const char *ruta, const char *modo)
+{
+#ifdef _WIN32
+	wchar_t w[1024], m[8];
+	if (MultiByteToWideChar(CP_UTF8, 0, ruta, -1, w, 1024) && MultiByteToWideChar(CP_UTF8, 0, modo, -1, m, 8))
+		return _wfopen(w, m);
+#endif
+	return fopen(ruta, modo);
+}
+
 tt_fuente *tt_fuente_abrir(const char *ruta)
 {
-	FILE *fp = fopen(ruta, "rb");
+	FILE *fp = tt_abrir(ruta, "rb");
 	if (!fp)
 		return NULL;
 	fseek(fp, 0, SEEK_END);

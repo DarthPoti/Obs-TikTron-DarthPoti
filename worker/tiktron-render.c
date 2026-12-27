@@ -506,8 +506,57 @@ static void uso(void)
 	     "  --probar-encoders  lista los codificadores H.264 que funcionan");
 }
 
+#ifdef _WIN32
+/* Windows da los argumentos de main() en la pagina de codigos del equipo y
+ * FFmpeg espera UTF-8: sin esto, una carpeta como C:\Users\Jose con tilde no
+ * se encuentra. */
+static char *a_utf8(const wchar_t *w)
+{
+	int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, NULL, 0, NULL, NULL);
+	char *s = malloc(n > 0 ? (size_t)n : 1);
+	if (s && (n <= 0 || !WideCharToMultiByte(CP_UTF8, 0, w, -1, s, n, NULL, NULL)))
+		s[0] = 0;
+	return s;
+}
+
+static void argumentos_utf8(int *argc, char ***argv)
+{
+	int n = 0;
+	wchar_t **w = CommandLineToArgvW(GetCommandLineW(), &n);
+	char **v = w ? calloc((size_t)n + 1, sizeof(char *)) : NULL;
+	if (v) {
+		for (int i = 0; i < n; i++)
+			v[i] = a_utf8(w[i]);
+		*argc = n;
+		*argv = v;
+	}
+	if (w)
+		LocalFree(w);
+}
+
+/* Vosk abre el modelo con la pagina de codigos del equipo: con tildes en la
+ * ruta (OBS portatil) se le da el nombre corto 8.3, que es ASCII */
+static const char *ruta_para_vosk(const char *ruta)
+{
+	int ascii = 1;
+	for (const char *c = ruta; *c; c++)
+		if ((unsigned char)*c >= 0x80)
+			ascii = 0;
+	if (ascii)
+		return ruta;
+	wchar_t w[1024], corta[1024];
+	if (!MultiByteToWideChar(CP_UTF8, 0, ruta, -1, w, 1024))
+		return ruta;
+	DWORD n = GetShortPathNameW(w, corta, 1024);
+	return n > 0 && n < 1024 ? a_utf8(corta) : ruta;
+}
+#endif
+
 int main(int argc, char **argv)
 {
+#ifdef _WIN32
+	argumentos_utf8(&argc, &argv);
+#endif
 	opciones o = {0};
 	o.modo = M_CAMARA;
 	o.palabras = 5;
@@ -596,6 +645,10 @@ int main(int argc, char **argv)
 		uso();
 		return 2;
 	}
+#ifdef _WIN32
+	if (o.modelo)
+		o.modelo = ruta_para_vosk(o.modelo);
+#endif
 	if (!o.sin_subs && (!o.modelo || !o.fuente))
 		return fallo("faltan --modelo y --fuente (o usa --sin-subtitulos)");
 	if (o.subs_y < 0)
@@ -622,7 +675,7 @@ int main(int argc, char **argv)
 			return 1;
 		ng = tt_agrupar(&lista, o.palabras, o.palabras <= 2 ? 16 : (o.palabras == 3 ? 26 : 40), 0.45, &grupos);
 		if (o.srt) {
-			FILE *f = fopen(o.srt, "wb");
+			FILE *f = tt_abrir(o.srt, "wb");
 			if (f) {
 				tt_escribir_srt(f, &lista, grupos, ng);
 				fclose(f);

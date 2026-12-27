@@ -8,6 +8,7 @@
 #include <util/threading.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include "tiktron.h"
 #include "ajustes.h"
 #include "aitum.h"
@@ -96,6 +97,13 @@ static void evento(enum obs_frontend_event ev, void *data)
 	case OBS_FRONTEND_EVENT_REPLAY_BUFFER_SAVED:
 		clip_guardado();
 		break;
+	case OBS_FRONTEND_EVENT_FINISHED_LOADING: {
+		/* solo para las pruebas automaticas: abre el panel al arrancar */
+		const char *p = getenv("TIKTRON_ABRIR_PANEL");
+		if (p && *p)
+			tk_abrir_panel(atoi(p));
+		break;
+	}
 	case OBS_FRONTEND_EVENT_STREAMING_STARTED:
 		tk_cola_directo(true);
 		break;

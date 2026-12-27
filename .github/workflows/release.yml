@@ -13,6 +13,7 @@ permissions:
 
 env:
   OBS_TAG: 30.2.3          # cabeceras de libobs (funciona en OBS 30 a 33)
+  OBS_REAL: 33.0.3         # OBS oficial con el que se prueba el plugin ya instalado
   OBS_DEPS: 2026-10-23     # obs-deps de OBS 33: su FFmpeg (avcodec-62)
   QT_DEPS: 2024-05-08      # Qt6 para la ventana de la guia en Windows y Mac
   MODEL_ES: vosk-model-small-es-0.42
@@ -129,6 +130,37 @@ jobs:
           name: resultado-windows
           path: salida-windows
 
+  windows-obs:
+    # OBS oficial + el instalador de TikTron, como en el PC de cualquiera
+    needs: [version, clip, windows]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: windows, path: paq }
+      - uses: actions/download-artifact@v4
+        with: { name: clip }
+      - name: Instalar OBS y TikTron
+        shell: pwsh
+        run: |
+          curl.exe -fsSL -o obs.zip "https://github.com/obsproject/obs-studio/releases/download/$env:OBS_REAL/OBS-Studio-$env:OBS_REAL-Windows-x64.zip"
+          Expand-Archive obs.zip -DestinationPath C:\obs-real
+          New-Item 'HKLM:\SOFTWARE\OBS Studio' -Force | Out-Null
+          Set-ItemProperty 'HKLM:\SOFTWARE\OBS Studio' '(default)' 'C:\obs-real'
+          $i = (Get-ChildItem paq -Filter *-instalador.exe)[0].FullName
+          $p = Start-Process $i '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "el instalador da error $($p.ExitCode)" }
+          Get-ChildItem C:\ProgramData\obs-studio\plugins\tiktron -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize
+          pip install websockets
+      - name: Probar en OBS
+        shell: pwsh
+        env: { PYTHONUTF8: 1 }
+        run: python tests/obs_real.py --obs C:\obs-real\bin\64bit\obs64.exe --config "$env:APPDATA\obs-studio" --clip clip-prueba.mp4 --salida salida
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: obs-real-windows, path: salida }
+
   linux:
     needs: [version, clip]
     runs-on: ubuntu-24.04
@@ -195,9 +227,34 @@ jobs:
           name: resultado-macos
           path: salida-macos
 
+  macos-obs:
+    # OBS oficial + el instalador de TikTron, en un Mac de verdad
+    needs: [version, clip, macos]
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: macos, path: paq }
+      - uses: actions/download-artifact@v4
+        with: { name: clip }
+      - name: Instalar OBS y TikTron
+        run: |
+          curl -fsSL -o obs.dmg "https://github.com/obsproject/obs-studio/releases/download/$OBS_REAL/OBS-Studio-$OBS_REAL-macOS-Apple.dmg"
+          mkdir -p dmg && (yes || true) | hdiutil attach obs.dmg -nobrowse -mountpoint "$PWD/dmg" > /dev/null
+          cp -R dmg/OBS.app /Applications/ && hdiutil detach dmg
+          ditto -x -k paq/*.zip paq
+          bash paq/TikTron-*-macos/instalar.command
+          python3 -m venv venv && venv/bin/pip install websockets
+      - name: Probar en OBS
+        run: venv/bin/python tests/obs_real.py --obs /Applications/OBS.app/Contents/MacOS/OBS --config "$HOME/Library/Application Support/obs-studio" --clip clip-prueba.mp4 --salida salida
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: obs-real-macos, path: salida }
+
   publicar:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, windows-prueba, linux, macos]
+    needs: [windows, windows-prueba, windows-obs, linux, macos, macos-obs]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
