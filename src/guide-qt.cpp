@@ -36,6 +36,8 @@
 #include <QTableWidget>
 #include <QTimer>
 #include <QUrl>
+#include <functional>
+#include <map>
 #include <vector>
 
 namespace {
@@ -359,148 +361,12 @@ struct Field {
 	QString key, label, help, options;
 };
 
-class PanelDialog : public QDialog {
-public:
-	PanelDialog(QWidget *parent, const ct_panel_desc *d) : QDialog(parent)
-	{
-		setAttribute(Qt::WA_DeleteOnClose);
-		setWindowTitle(u8(d->window_title));
-		setWindowFlag(Qt::WindowContextHelpButtonHint, false);
-		get_ = d->get_value;
-		set_ = d->set_value;
-		rows_ = d->get_rows;
-		act_ = d->action;
-		data_ = d->data;
-		fileTitle_ = u8(d->file_dialog_title);
-		fileFilter_ = u8(d->file_filter);
-		for (int i = 0; i < d->nfields; i++)
-			fields_.push_back({d->fields[i].type, u8(d->fields[i].key), u8(d->fields[i].label),
-					   u8(d->fields[i].help), u8(d->fields[i].options)});
-
-		auto *root = new QVBoxLayout(this);
-		root->setContentsMargins(14, 14, 14, 10);
-		tabs_ = new QTabWidget(this);
-		root->addWidget(tabs_, 1);
-
-		/* --- Ajustes --- */
-		auto *scroll = new QScrollArea(tabs_);
-		scroll->setWidgetResizable(true);
-		scroll->setFrameShape(QFrame::NoFrame);
-		auto *form_w = new QWidget(scroll);
-		auto *form = new QFormLayout(form_w);
-		form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-		form->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
-		for (const Field &f : fields_)
-			addField(form, f);
-		scroll->setWidget(form_w);
-		tabs_->addTab(scroll, u8(d->tab_settings));
-
-		/* --- Clips --- */
-		auto *clips = new QWidget(tabs_);
-		auto *cl = new QVBoxLayout(clips);
-		table_ = new QTableWidget(0, 3, clips);
-		table_->setHorizontalHeaderLabels({u8(d->col_state), u8(d->col_clip), u8(d->col_progress)});
-		table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-		table_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-		table_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Fixed);
-		table_->setColumnWidth(2, 120);
-		table_->verticalHeader()->hide();
-		table_->setSelectionBehavior(QAbstractItemView::SelectRows);
-		table_->setSelectionMode(QAbstractItemView::SingleSelection);
-		table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
-		cl->addWidget(table_, 1);
-		empty_ = new QLabel(u8(d->empty), clips);
-		empty_->setWordWrap(true);
-		empty_->setStyleSheet(QStringLiteral("QLabel{color:#7d8896;}"));
-		cl->addWidget(empty_);
-		auto *bar = new QHBoxLayout();
-		auto *conv = new QPushButton(u8(d->btn_convert_file), clips);
-		auto *folder = new QPushButton(u8(d->btn_open_folder), clips);
-		openBtn_ = new QPushButton(u8(d->btn_open_video), clips);
-		redoBtn_ = new QPushButton(u8(d->btn_redo), clips);
-		cancelBtn_ = new QPushButton(u8(d->btn_cancel), clips);
-		bar->addWidget(conv);
-		bar->addWidget(folder);
-		bar->addStretch(1);
-		bar->addWidget(openBtn_);
-		bar->addWidget(redoBtn_);
-		bar->addWidget(cancelBtn_);
-		cl->addLayout(bar);
-		tabs_->addTab(clips, u8(d->tab_clips));
-
-		connect(conv, &QPushButton::clicked, this, [this]() {
-			QString f = QFileDialog::getOpenFileName(this, fileTitle_, QString(), fileFilter_);
-			if (!f.isEmpty()) {
-				call("convertir", f);
-				refresh();
-			}
-		});
-		connect(folder, &QPushButton::clicked, this, [this]() {
-			QString dir = value(QStringLiteral("carpeta_efectiva"));
-			if (!dir.isEmpty())
-				QDesktopServices::openUrl(QUrl::fromLocalFile(dir));
-		});
-		connect(openBtn_, &QPushButton::clicked, this, [this]() {
-			QString out = selected(4);
-			if (!out.isEmpty())
-				QDesktopServices::openUrl(QUrl::fromLocalFile(out));
-		});
-		connect(redoBtn_, &QPushButton::clicked, this, [this]() {
-			call("rehacer", selected(0));
-			refresh();
-		});
-		connect(cancelBtn_, &QPushButton::clicked, this, [this]() {
-			call("cancelar", selected(0));
-			refresh();
-		});
-		connect(table_, &QTableWidget::itemSelectionChanged, this, [this]() { updateButtons(); });
-
-		auto *foot = new QLabel(u8(d->footer), this);
-		foot->setStyleSheet(QStringLiteral("QLabel{color:#7d8896;}"));
-		root->addWidget(foot);
-
-		timer_ = new QTimer(this);
-		connect(timer_, &QTimer::timeout, this, [this]() { refresh(); });
-		timer_->start(700);
-		refresh();
-		tabs_->setCurrentIndex(d->start_tab == 1 ? 1 : 0);
-		resize(720, 560);
-	}
-
-	void showTab(int t) { tabs_->setCurrentIndex(t == 1 ? 1 : 0); }
-
-private:
-	QString value(const QString &key)
-	{
-		char buf[2048] = {0};
-		if (get_)
-			get_(key.toUtf8().constData(), buf, (int)sizeof(buf), data_);
-		return QString::fromUtf8(buf);
-	}
-	void setValue(const QString &key, const QString &v)
-	{
-		if (set_)
-			set_(key.toUtf8().constData(), v.toUtf8().constData(), data_);
-	}
-	void call(const char *a, const QString &arg)
-	{
-		if (act_)
-			act_(a, arg.toUtf8().constData(), data_);
-	}
-	QString selected(int col)
-	{
-		int r = table_->currentRow();
-		if (r < 0 || r >= (int)rowsData_.size())
-			return QString();
-		const QStringList &l = rowsData_[r];
-		return col < l.size() ? l[col] : QString();
-	}
-	void updateButtons()
-	{
-		openBtn_->setEnabled(!selected(4).isEmpty());
-		redoBtn_->setEnabled(!selected(0).isEmpty());
-		cancelBtn_->setEnabled(!selected(0).isEmpty());
-	}
+/* Formulario hecho a partir de una lista de campos */
+class FormDialog : public QDialog {
+protected:
+	explicit FormDialog(QWidget *parent) : QDialog(parent) {}
+	virtual QString value(const QString &key) = 0;
+	virtual void setValue(const QString &key, const QString &v) = 0;
 
 	void addField(QFormLayout *form, const Field &f)
 	{
@@ -554,7 +420,9 @@ private:
 		case CT_F_TEXT: {
 			auto *e = new QLineEdit(v);
 			QString k = f.key;
-			connect(e, &QLineEdit::editingFinished, this, [this, k, e]() { setValue(k, e->text()); });
+			/* al escribir y no al salir del campo: en Mac pulsar un boton no quita el foco */
+			e->setMaxLength(90);
+			connect(e, &QLineEdit::textChanged, this, [this, k](const QString &t) { setValue(k, t); });
 			w = e;
 			break;
 		}
@@ -619,6 +487,262 @@ private:
 		v->addWidget(h);
 		return box;
 	}
+};
+
+/* «Editar clip»: textos, camara y subtitulos de un solo clip. No cambia nada
+ * hasta pulsar el boton de convertir. */
+class EditDialog : public FormDialog {
+public:
+	EditDialog(QWidget *parent, const QString &id, const std::vector<Field> &fields, const QStringList &txt,
+		   std::function<QString(const QString &)> get, std::function<void(const QString &)> save)
+		: FormDialog(parent), get_(std::move(get))
+	{
+		setAttribute(Qt::WA_DeleteOnClose);
+		setWindowTitle(txt[0] + QStringLiteral(" · ") + get_(QStringLiteral("nombre")));
+		setWindowFlag(Qt::WindowContextHelpButtonHint, false);
+		auto *root = new QVBoxLayout(this);
+		root->setContentsMargins(14, 14, 14, 12);
+		auto *scroll = new QScrollArea(this);
+		scroll->setWidgetResizable(true);
+		scroll->setFrameShape(QFrame::NoFrame);
+		auto *w = new QWidget(scroll);
+		auto *form = new QFormLayout(w);
+		form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+		form->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
+		for (const Field &f : fields)
+			addField(form, f);
+		addField(form, {CT_F_GROUP, QString(), txt[3], QString(), QString()});
+		const QStringList lines = get_(QStringLiteral("subs")).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+		auto *help = new QLabel(lines.isEmpty() ? txt[5] : txt[4]);
+		help->setWordWrap(true);
+		help->setStyleSheet(QStringLiteral("QLabel{color:#8b95a3;font-size:11px;}"));
+		form->addRow(help);
+		for (const QString &l : lines) {
+			auto *e = new QLineEdit(l.section(QLatin1Char('\t'), 1));
+			subs_.push_back(e);
+			orig_.push_back(e->text());
+			form->addRow(l.section(QLatin1Char('\t'), 0, 0), e);
+		}
+		scroll->setWidget(w);
+		root->addWidget(scroll, 1);
+		auto *bar = new QHBoxLayout();
+		auto *no = new QPushButton(txt[2], this);
+		auto *ok = new QPushButton(txt[1], this);
+		no->setAutoDefault(false);
+		ok->setAutoDefault(false); /* Intro en un campo no convierte sin querer */
+		bar->addStretch(1);
+		bar->addWidget(no);
+		bar->addWidget(ok);
+		root->addLayout(bar);
+		connect(no, &QPushButton::clicked, this, [this]() { close(); });
+		connect(ok, &QPushButton::clicked, this, [this, id, save]() {
+			QString p = id + QLatin1Char('\n');
+			for (const auto &c : changes_)
+				p += c.first + QLatin1Char('\t') + limpio(c.second) + QLatin1Char('\n');
+			for (size_t i = 0; i < subs_.size(); i++)
+				if (subs_[i]->text() != orig_[i])
+					p += QStringLiteral("sub\t%1\t%2\n").arg((int)i).arg(limpio(subs_[i]->text()));
+			save(p);
+			close();
+		});
+		resize(600, 640);
+	}
+
+private:
+	static QString limpio(QString t)
+	{
+		return t.replace(QLatin1Char('\n'), QLatin1Char(' ')).replace(QLatin1Char('\t'), QLatin1Char(' '));
+	}
+	QString value(const QString &key) override { return key.isEmpty() ? QString() : get_(key); }
+	void setValue(const QString &key, const QString &v) override { changes_[key] = v; }
+
+	std::function<QString(const QString &)> get_;
+	std::map<QString, QString> changes_;
+	std::vector<QLineEdit *> subs_;
+	std::vector<QString> orig_;
+};
+
+class PanelDialog : public FormDialog {
+public:
+	PanelDialog(QWidget *parent, const ct_panel_desc *d) : FormDialog(parent)
+	{
+		setAttribute(Qt::WA_DeleteOnClose);
+		setWindowTitle(u8(d->window_title));
+		setWindowFlag(Qt::WindowContextHelpButtonHint, false);
+		get_ = d->get_value;
+		set_ = d->set_value;
+		rows_ = d->get_rows;
+		act_ = d->action;
+		data_ = d->data;
+		fileTitle_ = u8(d->file_dialog_title);
+		fileFilter_ = u8(d->file_filter);
+		for (int i = 0; i < d->nfields; i++)
+			fields_.push_back({d->fields[i].type, u8(d->fields[i].key), u8(d->fields[i].label),
+					   u8(d->fields[i].help), u8(d->fields[i].options)});
+
+		for (int i = 0; i < d->nedit; i++)
+			editFields_.push_back({d->edit_fields[i].type, u8(d->edit_fields[i].key),
+					       u8(d->edit_fields[i].label), u8(d->edit_fields[i].help),
+					       u8(d->edit_fields[i].options)});
+		editText_ = QStringList{u8(d->edit_title), u8(d->edit_save),      u8(d->edit_cancel),
+					u8(d->edit_subs),  u8(d->edit_subs_help), u8(d->edit_subs_empty)};
+
+		auto *root = new QVBoxLayout(this);
+		root->setContentsMargins(14, 14, 14, 10);
+		tabs_ = new QTabWidget(this);
+		root->addWidget(tabs_, 1);
+
+		/* --- Ajustes --- */
+		auto *scroll = new QScrollArea(tabs_);
+		scroll->setWidgetResizable(true);
+		scroll->setFrameShape(QFrame::NoFrame);
+		auto *form_w = new QWidget(scroll);
+		auto *form = new QFormLayout(form_w);
+		form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+		form->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
+		for (const Field &f : fields_)
+			addField(form, f);
+		scroll->setWidget(form_w);
+		tabs_->addTab(scroll, u8(d->tab_settings));
+
+		/* --- Clips --- */
+		auto *clips = new QWidget(tabs_);
+		auto *cl = new QVBoxLayout(clips);
+		table_ = new QTableWidget(0, 3, clips);
+		table_->setHorizontalHeaderLabels({u8(d->col_state), u8(d->col_clip), u8(d->col_progress)});
+		table_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+		table_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+		table_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Fixed);
+		table_->setColumnWidth(2, 120);
+		table_->verticalHeader()->hide();
+		table_->setSelectionBehavior(QAbstractItemView::SelectRows);
+		table_->setSelectionMode(QAbstractItemView::SingleSelection);
+		table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+		cl->addWidget(table_, 1);
+		empty_ = new QLabel(u8(d->empty), clips);
+		empty_->setWordWrap(true);
+		empty_->setStyleSheet(QStringLiteral("QLabel{color:#7d8896;}"));
+		cl->addWidget(empty_);
+		auto *bar = new QHBoxLayout();
+		auto *conv = new QPushButton(u8(d->btn_convert_file), clips);
+		auto *folder = new QPushButton(u8(d->btn_open_folder), clips);
+		openBtn_ = new QPushButton(u8(d->btn_open_video), clips);
+		editBtn_ = new QPushButton(u8(d->btn_edit), clips);
+		redoBtn_ = new QPushButton(u8(d->btn_redo), clips);
+		cancelBtn_ = new QPushButton(u8(d->btn_cancel), clips);
+		bar->addWidget(conv);
+		bar->addWidget(folder);
+		bar->addStretch(1);
+		bar->addWidget(openBtn_);
+		bar->addWidget(editBtn_);
+		bar->addWidget(redoBtn_);
+		bar->addWidget(cancelBtn_);
+		cl->addLayout(bar);
+		tabs_->addTab(clips, u8(d->tab_clips));
+
+		connect(conv, &QPushButton::clicked, this, [this]() {
+			QString f = QFileDialog::getOpenFileName(this, fileTitle_, QString(), fileFilter_);
+			if (!f.isEmpty()) {
+				call("convertir", f);
+				refresh();
+			}
+		});
+		connect(folder, &QPushButton::clicked, this, [this]() {
+			QString dir = value(QStringLiteral("carpeta_efectiva"));
+			if (!dir.isEmpty())
+				QDesktopServices::openUrl(QUrl::fromLocalFile(dir));
+		});
+		connect(openBtn_, &QPushButton::clicked, this, [this]() {
+			QString out = selected(4);
+			if (!out.isEmpty())
+				QDesktopServices::openUrl(QUrl::fromLocalFile(out));
+		});
+		connect(editBtn_, &QPushButton::clicked, this, [this]() { edit(); });
+		connect(redoBtn_, &QPushButton::clicked, this, [this]() {
+			call("rehacer", selected(0));
+			refresh();
+		});
+		connect(cancelBtn_, &QPushButton::clicked, this, [this]() {
+			call("cancelar", selected(0));
+			refresh();
+		});
+		connect(table_, &QTableWidget::itemSelectionChanged, this, [this]() { updateButtons(); });
+
+		auto *foot = new QLabel(u8(d->footer), this);
+		foot->setStyleSheet(QStringLiteral("QLabel{color:#7d8896;}"));
+		root->addWidget(foot);
+
+		timer_ = new QTimer(this);
+		connect(timer_, &QTimer::timeout, this, [this]() { refresh(); });
+		timer_->start(700);
+		refresh();
+		resize(720, 560);
+		showTab(d->start_tab);
+	}
+
+	void showTab(int t)
+	{
+		tabs_->setCurrentIndex(t >= 1 ? 1 : 0);
+		if (t == 2)
+			QTimer::singleShot(1500, this, [this]() {
+				refresh();
+				table_->selectRow(0);
+				edit();
+			});
+	}
+
+private:
+	QString value(const QString &key) override
+	{
+		static char buf[65536]; /* los subtitulos de un clip de 3 min caben de sobra */
+		buf[0] = 0;
+		if (get_)
+			get_(key.toUtf8().constData(), buf, (int)sizeof(buf), data_);
+		return QString::fromUtf8(buf);
+	}
+	void setValue(const QString &key, const QString &v) override
+	{
+		if (set_)
+			set_(key.toUtf8().constData(), v.toUtf8().constData(), data_);
+	}
+	void call(const char *a, const QString &arg)
+	{
+		if (act_)
+			act_(a, arg.toUtf8().constData(), data_);
+	}
+	QString selected(int col)
+	{
+		int r = table_->currentRow();
+		if (r < 0 || r >= (int)rowsData_.size())
+			return QString();
+		const QStringList &l = rowsData_[r];
+		return col < l.size() ? l[col] : QString();
+	}
+	void edit()
+	{
+		QString id = selected(0);
+		if (id.isEmpty() || selected(5) != QStringLiteral("1"))
+			return;
+		if (edit_)
+			edit_->close();
+		edit_ = new EditDialog(
+			this, id, editFields_, editText_,
+			[this, id](const QString &k) { return value(QStringLiteral("clip:%1:%2").arg(id, k)); },
+			[this](const QString &p) {
+				call("editar", p);
+				refresh();
+				table_->selectRow(0);
+			});
+		edit_->show();
+		al_frente(edit_);
+	}
+	void updateButtons()
+	{
+		editBtn_->setEnabled(selected(5) == QStringLiteral("1"));
+		openBtn_->setEnabled(!selected(4).isEmpty());
+		redoBtn_->setEnabled(!selected(0).isEmpty());
+		cancelBtn_->setEnabled(!selected(0).isEmpty());
+	}
 
 	void refresh()
 	{
@@ -664,7 +788,10 @@ private:
 	QTabWidget *tabs_;
 	QTableWidget *table_;
 	QLabel *empty_;
-	QPushButton *openBtn_, *redoBtn_, *cancelBtn_;
+	QPushButton *openBtn_, *editBtn_, *redoBtn_, *cancelBtn_;
+	QPointer<EditDialog> edit_;
+	std::vector<Field> editFields_;
+	QStringList editText_;
 	QTimer *timer_;
 	std::vector<Field> fields_;
 	std::vector<QStringList> rowsData_;

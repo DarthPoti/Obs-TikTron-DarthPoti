@@ -138,6 +138,20 @@ static int letras(const char *t)
 	return n;
 }
 
+/* cada grupo se queda en pantalla hasta que empieza el siguiente si la
+ * pausa es corta, para que el texto no parpadee */
+static void estirar(tt_grupo *g, int ng)
+{
+	for (int k = 0; k + 1 < ng; k++) {
+		if (g[k + 1].ini - g[k].fin < 0.6)
+			g[k].fin = g[k + 1].ini;
+		else
+			g[k].fin += 0.3;
+	}
+	if (ng)
+		g[ng - 1].fin += 0.4;
+}
+
 int tt_agrupar(const tt_lista *l, int max_palabras, int max_letras, double pausa_s, tt_grupo **out)
 {
 	*out = NULL;
@@ -169,16 +183,7 @@ int tt_agrupar(const tt_lista *l, int max_palabras, int max_letras, double pausa
 		g[ng++] = cur;
 		i = cur.primera + cur.num;
 	}
-	/* cada grupo se queda en pantalla hasta que empieza el siguiente si la
-	 * pausa es corta, para que el texto no parpadee */
-	for (int k = 0; k + 1 < ng; k++) {
-		if (g[k + 1].ini - g[k].fin < 0.6)
-			g[k].fin = g[k + 1].ini;
-		else
-			g[k].fin += 0.3;
-	}
-	if (ng)
-		g[ng - 1].fin += 0.4;
+	estirar(g, ng);
 	*out = g;
 	return ng;
 }
@@ -204,4 +209,100 @@ int tt_escribir_srt(FILE *f, const tt_lista *l, const tt_grupo *g, int ng)
 		fputs("\n\n", f);
 	}
 	return ferror(f) ? -1 : 0;
+}
+
+/* los numeros van en milisegundos: printf con decimales depende del idioma del equipo */
+static void linea_palabra(FILE *f, double ini, double fin, int grupo, const char *t)
+{
+	fprintf(f, "%ld\t%ld\t%d\t%s\n", (long)(ini * 1000 + 0.5), (long)(fin * 1000 + 0.5), grupo, t);
+}
+
+int tt_guardar_palabras(FILE *f, const tt_lista *l, const tt_grupo *g, int ng)
+{
+	for (int k = 0; k < ng; k++)
+		for (int j = 0; j < g[k].num; j++) {
+			const tt_palabra *p = &l->p[g[k].primera + j];
+			linea_palabra(f, p->ini, p->fin, k, p->texto);
+		}
+	return ferror(f) ? -1 : 0;
+}
+
+int tt_leer_palabras(FILE *f, tt_lista *l, tt_grupo **out)
+{
+	char linea[256];
+	int cap = 0, ng = 0, ultimo = -1;
+	tt_grupo *g = NULL;
+	*out = NULL;
+	while (fgets(linea, sizeof(linea), f)) {
+		long ini, fin;
+		int grupo, pos = 0;
+		if (sscanf(linea, "%ld\t%ld\t%d\t%n", &ini, &fin, &grupo, &pos) < 3 || !pos)
+			continue;
+		char *t = linea + pos;
+		t[strcspn(t, "\r\n")] = 0;
+		if (!*t)
+			continue;
+		tt_palabra p = {0};
+		tt_mayusculas(p.texto, sizeof(p.texto), t);
+		p.ini = ini / 1000.0;
+		p.fin = fin / 1000.0;
+		p.conf = 1;
+		if (anadir(l, &p))
+			break;
+		if (grupo != ultimo || !ng) {
+			if (ng == cap) {
+				cap = cap ? cap * 2 : 64;
+				tt_grupo *ngp = realloc(g, (size_t)cap * sizeof(*g));
+				if (!ngp)
+					break;
+				g = ngp;
+			}
+			g[ng++] = (tt_grupo){l->n - 1, 0, p.ini, p.fin};
+			ultimo = grupo;
+		}
+		g[ng - 1].num++;
+		g[ng - 1].fin = p.fin;
+	}
+	if (ferror(f)) {
+		free(g);
+		return -1;
+	}
+	estirar(g, ng);
+	*out = g;
+	return ng;
+}
+
+void tt_corregir_grupo(FILE *f, const tt_lista *l, const tt_grupo *g, int num_grupo, const char *texto)
+{
+	char pal[24][48];
+	int n = 0, total = 0;
+	const char *s = texto;
+	while (*s && n < 24) {
+		while (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n')
+			s++;
+		size_t k = strcspn(s, " \t\r\n");
+		if (!k)
+			break;
+		char tmp[96];
+		size_t c = k < sizeof(tmp) - 1 ? k : sizeof(tmp) - 1;
+		while (c && ((unsigned char)s[c] & 0xC0) == 0x80 && c < k)
+			c--; /* no partir una letra con tilde */
+		memcpy(tmp, s, c);
+		tmp[c] = 0;
+		tt_mayusculas(pal[n], sizeof(pal[n]), tmp);
+		total += letras(pal[n]) + 1;
+		n++;
+		s += k;
+	}
+	if (n == g->num) {
+		for (int j = 0; j < n; j++)
+			linea_palabra(f, l->p[g->primera + j].ini, l->p[g->primera + j].fin, num_grupo, pal[j]);
+		return;
+	}
+	double ini = l->p[g->primera].ini, dur = l->p[g->primera + g->num - 1].fin - ini;
+	for (int j = 0; j < n; j++) {
+		double d = dur * (letras(pal[j]) + 1) / total;
+		linea_palabra(f, ini, ini + d, num_grupo, pal[j]);
+		ini += d;
+	}
 }

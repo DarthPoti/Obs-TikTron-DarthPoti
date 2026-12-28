@@ -12,22 +12,22 @@ T = {
  'es': dict(
   tag='Tus clips, en vertical y con subtítulos, sin tocar nada',
   b1='Gratis', b2='Sin internet', b3='TikTok · Shorts · Reels', b4='Win · Mac · Linux',
-  news='NOVEDADES', n1='Clips verticales 9:16 automáticos', n2='Subtítulos de 1 a 5 palabras', n3='3 disposiciones + Aitum Vertical',
+  news='NOVEDADES', n1='Textos propios en el vídeo', n2='Cámara arriba o abajo, 3 tamaños', n3='Corrige los subtítulos',
   save='Guardar repetición', saved='Clip guardado', anyway='Clipatron · tecla · Stream Deck', low='prioridad baja: tu directo va primero',
-  aj='Ajustes', l1='Cámara arriba', l2='Centro', l3='Fondo desenfocado', disp='Disposición',
+  aj='Ajustes', l1='Cámara + juego', l2='Centro', l3='Fondo desenfocado', disp='Disposición',
   canvas='Lienzo vertical de Aitum', backtrack='Backtrack encendido', only='+ solo subtítulos',
-  cap1='A JUGAR UN', cap2='PARTIDO', cap3='MUY', lang='Idioma de la voz', es='Español', words='Palabras por pantalla', color='Color del resaltado', est='Estilo de los subtítulos', tac='Táctico (de serie)', rojo='Rojo',
-  clips='Clips verticales', st1='Listo', st2='Convirtiendo', st3='En cola', open='Abrir carpeta', see='Ver vídeo', conv='Convertir un vídeo…', done='¡LISTO!',
+  cap1='A JUGAR UN', cap2='PARTIDO', cap3='MUY', lang='Idioma de la voz', es='Español', words='Palabras por pantalla', color='Color del resaltado', est='Estilo de los subtítulos', tac='Táctico', rojo='Rojo',
+  clips='Clips verticales', st1='Listo', st2='Convirtiendo', st3='En cola', open='Abrir carpeta', see='Ver vídeo', edit='Editar…', conv='Convertir un vídeo…', done='¡LISTO!',
  ),
  'en': dict(
   tag='Your clips, vertical and captioned, hands-free',
   b1='Free', b2='Offline', b3='TikTok · Shorts · Reels', b4='Win · Mac · Linux',
-  news="WHAT'S NEW", n1='Automatic 9:16 vertical clips', n2='Captions of 1 to 5 words', n3='3 layouts + Aitum Vertical',
+  news="WHAT'S NEW", n1='Your own text on the video', n2='Camera top or bottom, 3 sizes', n3='Fix the captions',
   save='Save Replay', saved='Clip saved', anyway='Clipatron · hotkey · Stream Deck', low='low priority: your stream comes first',
-  aj='Settings', l1='Camera on top', l2='Center', l3='Blurred background', disp='Layout',
+  aj='Settings', l1='Camera + game', l2='Center', l3='Blurred background', disp='Layout',
   canvas='Aitum vertical canvas', backtrack='Backtrack on', only='+ captions only',
-  cap1="LET'S PLAY A", cap2='GREAT', cap3='MATCH', lang='Speech language', es='English', words='Words on screen', color='Highlight color', est='Caption style', tac='Tactical (default)', rojo='Red',
-  clips='Vertical clips', st1='Done', st2='Converting', st3='Queued', open='Open folder', see='Watch video', conv='Convert a video…', done='ALL SET!',
+  cap1="LET'S PLAY A", cap2='GREAT', cap3='MATCH', lang='Speech language', es='English', words='Words on screen', color='Highlight color', est='Caption style', tac='Tactical', rojo='Red',
+  clips='Vertical clips', st1='Done', st2='Converting', st3='Queued', open='Open folder', see='Watch video', edit='Edit…', conv='Convert a video…', done='ALL SET!',
  ),
 }
 
@@ -176,11 +176,11 @@ def p6(t):
 <div class="win" style="left:40px;top:46px;width:480px;height:196px">
  <div class="wt">TikTron › {e(t['clips'])}</div>
  {rows}
- <div style="position:absolute;left:10px;bottom:10px;display:flex;gap:8px"><span class="btn hl">{e(t['conv'])}</span><span class="btn">{e(t['open'])}</span><span class="btn">{e(t['see'])}</span></div>
+ <div style="position:absolute;left:10px;bottom:10px;display:flex;gap:8px"><span class="btn hl">{e(t['conv'])}</span><span class="btn">{e(t['open'])}</span><span class="btn">{e(t['see'])}</span><span class="btn hl">{e(t['edit'])}</span></div>
 </div>''')
 
 if __name__ == '__main__':
-    ver = sys.argv[1] if len(sys.argv) > 1 else '1.0.0-beta.1'
+    ver = sys.argv[1] if len(sys.argv) > 1 else '1.0.0-beta.2'
     for lang, t in T.items():
         pages = {'paso-1': p1(t), 'paso-2': p2(t), 'paso-3': p3(t), 'paso-4': p4(t),
                  'paso-5': p5(t), 'paso-6': p6(t), 'novedades': news(t, ver)}

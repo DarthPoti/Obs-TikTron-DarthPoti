@@ -6,7 +6,9 @@ El plugin tiene que estar YA instalado con su instalador. Abre OBS como un
 usuario cualquiera, guarda clips del buffer de repeticion y comprueba:
   1) primera vez: sale la guia; un clip guardado crea solo el vertical
   2) panel abierto; otra disposicion; el clip se renombra nada mas guardarlo
-  3) cerrar OBS a mitad de una conversion: ni se cuelga ni deja el trabajador vivo
+  3) la lista sigue ahi en otro arranque y se abre «Editar clip»
+  4) texto propio, camara abajo y subtitulo corregido sin volver a transcribir
+  5) cerrar OBS a mitad de una conversion: ni se cuelga ni deja el trabajador vivo
 La carpeta de grabaciones lleva tildes a proposito (C:/Users/Jose con tilde).
 Requiere: pip install websockets. Uso:
   obs_real.py --obs <ejecutable> --config <carpeta obs-studio> --clip clip.mp4 --salida <carpeta>
@@ -40,7 +42,8 @@ def configurar():
             shutil.rmtree(x) if x.is_dir() else x.unlink()
     for d in ("basic/profiles/Prueba", "basic/scenes", "plugin_config/obs-websocket", "plugin_config/tiktron"):
         (CFG / d).mkdir(parents=True)
-    REC.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(REC, ignore_errors=True)
+    REC.mkdir(parents=True)
     ini = ("[General]\nFirstRun=true\nLastVersion=553648131\nEnableAutoUpdates=false\nInfoIncrement=1000\n"
            "MacOSPermissionsDialogLastShown=1\nLanguage=es-ES\n"
            "[Basic]\nProfile=Prueba\nProfileDir=Prueba\nSceneCollection=Prueba\nSceneCollectionFile=Prueba\n"
@@ -92,11 +95,20 @@ def abrir(**entorno):
                             stdout=open(SAL / "obs-salida.txt", "ab"), stderr=subprocess.STDOUT)
 
 
+def estados():
+    """estado de cada clip de la lista guardada (2 = listo, 5 = sin convertir)"""
+    try:
+        return [c.get("estado", 0) for c in
+                json.loads((CFG / "plugin_config/tiktron/clips.json").read_text(encoding="utf-8"))["clips"]]
+    except (OSError, KeyError, ValueError):
+        return []
+
+
 def trabajadores():
     if WIN:
         o = subprocess.run(["tasklist", "/FI", "IMAGENAME eq tiktron-render.exe"], capture_output=True, text=True).stdout
         return "tiktron-render" in o
-    return subprocess.run(["pgrep", "-f", "tiktron-render"], capture_output=True).returncode == 0
+    return subprocess.run(["pgrep", "-x", "tiktron-render"], capture_output=True).returncode == 0
 
 
 def captura(nombre):
@@ -285,23 +297,60 @@ async def principal():
     cerrar(p, "2-panel")
     comprobar_video("Clipatron*_vertical.mp4", "2-desenfoque")
 
-    # 3) cerrar OBS a mitad de una conversion
-    ajustes(modo="centro", idioma="es")
-    p = abrir(TIKTRON_ABRIR_PANEL="0")
+    # 3) la lista sigue ahi al volver a abrir OBS y se puede editar el clip
+    p = abrir(TIKTRON_ABRIR_PANEL="2")
     ws = await conectar(p)
     comprobar(ws is not None, "3: OBS arranca otra vez")
     if ws:
+        await asyncio.sleep(9)
+        captura("captura-3-editar")
+        await pedir(ws, "StopReplayBuffer")
+        await asyncio.sleep(2)
+        await ws.close()
+    comprobar(estados()[-1:] == [2], "3: el clip de antes sigue en la lista como listo")
+    cerrar(p, "3-lista")
+
+    # 4) texto propio, camara abajo y subtitulo corregido, sin volver a transcribir
+    cambios = SAL / "cambios.txt"
+    cambios.write_text("modo\tcamara\ncam_pos\tabajo\ncam_alto\t45\ntexto\t¡Mi \"primera\" victoria del año!\n"
+                       "texto_pos\tarriba\nsub\t0\testo está corregido\n", encoding="utf-8", newline="\n")
+    antes = set((REC / "TikTron").glob("*.mp4"))
+    p = abrir(TIKTRON_ABRIR_PANEL="1", TIKTRON_PRUEBA_EDITAR=str(cambios))
+    ws = await conectar(p)
+    comprobar(ws is not None, "4: OBS arranca otra vez")
+    if ws:
+        await pedir(ws, "StopReplayBuffer")
+        comprobar(await esperar("vertical listo", LIMITE), "4: convierte el clip editado")
+        comprobar("transcripcion=0.0" in registro(), "4: sin volver a transcribir")
+        await ws.close()
+    cerrar(p, "4-editado")
+    nuevos = set((REC / "TikTron").glob("*.mp4")) - antes
+    comprobar(len(nuevos) == 1 and all(a.exists() for a in antes), "4: crea otro video y no toca el de antes")
+    for v in nuevos:
+        comprobar_video(v.name, "4-editado")
+        comprobar("ESTO ESTÁ CORREGIDO" in v.with_suffix(".srt").read_text(encoding="utf-8"),
+                  "4: el subtitulo sale corregido")
+
+    # 5) cerrar OBS a mitad de una conversion
+    ajustes(modo="centro", idioma="es")
+    p = abrir(TIKTRON_ABRIR_PANEL="0")
+    ws = await conectar(p)
+    comprobar(ws is not None, "5: OBS arranca otra vez")
+    if ws:
         await asyncio.sleep(3)
-        captura("captura-3-ajustes")
+        captura("captura-5-ajustes")
         await guardar_clip(ws)
         await pedir(ws, "StopReplayBuffer")
         for _ in range(60):
             if trabajadores():
                 break
             await asyncio.sleep(0.25)
-        comprobar(trabajadores(), "3: conversion en marcha al cerrar")
+        comprobar(trabajadores(), "5: conversion en marcha al cerrar")
         await ws.close()
-    cerrar(p, "3-cierre")
+    cerrar(p, "5-cierre")
+    comprobar(estados()[-1:] == [5], "5: el clip a medias queda apuntado para otro dia")
+    n = len(list((REC / "TikTron").glob("*.mp4")))
+    comprobar(n == 3, f"5: no queda ningun video a medias ({n} videos)")
 
 
 a = argparse.ArgumentParser()

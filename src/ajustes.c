@@ -32,11 +32,23 @@ static void por_defecto(tk_ajustes *a)
 	const char *loc = obs_get_locale();
 	strcpy(a->idioma, loc && strncmp(loc, "es", 2) == 0 ? "es" : "en");
 	a->fps = 0;
+	strcpy(a->texto_pos, "arriba");
+	strcpy(a->texto_estilo, "franja");
+	strcpy(a->cam_pos, "arriba");
+	a->cam_alto = 35;
 }
 
 static void copiar(char *dst, size_t cap, const char *src)
 {
-	snprintf(dst, cap, "%s", src ? src : "");
+	size_t n = src ? strlen(src) : 0;
+	if (n >= cap) {
+		n = cap - 1;
+		while (n && ((unsigned char)src[n] & 0xC0) == 0x80)
+			n--; /* no partir una letra con tilde */
+	}
+	if (n)
+		memcpy(dst, src, n);
+	dst[n] = 0;
 }
 
 static bool estilo_valido(const char *e)
@@ -48,6 +60,11 @@ static bool estilo_valido(const char *e)
 static bool modo_valido(const char *m)
 {
 	return m && (!strcmp(m, "camara") || !strcmp(m, "centro") || !strcmp(m, "desenfoque") || !strcmp(m, "aitum"));
+}
+
+static bool pos_valida(const char *p)
+{
+	return p && (!strcmp(p, "arriba") || !strcmp(p, "centro") || !strcmp(p, "abajo"));
 }
 
 void tk_ajustes_cargar(void)
@@ -85,6 +102,10 @@ void tk_ajustes_cargar(void)
 		a.fps = f == 30 ? 30 : 0;
 		copiar(a.carpeta, sizeof(a.carpeta), obs_data_get_string(d, "carpeta"));
 		copiar(a.marca, sizeof(a.marca), obs_data_get_string(d, "marca"));
+		static const char *const nuevas[] = {"texto", "texto_pos", "texto_estilo", "texto_seg", "cam_pos", "cam_alto"};
+		for (size_t k = 0; k < sizeof(nuevas) / sizeof(*nuevas); k++)
+			if (obs_data_has_user_value(d, nuevas[k]))
+				tk_ajustes_poner_en(&a, nuevas[k], obs_data_get_string(d, nuevas[k]));
 		a.version_guia = (int)obs_data_get_int(d, "version_guia");
 		obs_data_release(d);
 	}
@@ -111,6 +132,15 @@ void tk_ajustes_guardar(void)
 	obs_data_set_int(d, "fps", a.fps);
 	obs_data_set_string(d, "carpeta", a.carpeta);
 	obs_data_set_string(d, "marca", a.marca);
+	char num[16];
+	obs_data_set_string(d, "texto", a.texto);
+	obs_data_set_string(d, "texto_pos", a.texto_pos);
+	obs_data_set_string(d, "texto_estilo", a.texto_estilo);
+	snprintf(num, sizeof(num), "%d", a.texto_seg);
+	obs_data_set_string(d, "texto_seg", num);
+	obs_data_set_string(d, "cam_pos", a.cam_pos);
+	snprintf(num, sizeof(num), "%d", a.cam_alto);
+	obs_data_set_string(d, "cam_alto", num);
 	obs_data_set_int(d, "version_guia", a.version_guia);
 	char *dir = obs_module_config_path("");
 	if (dir) {
@@ -136,78 +166,113 @@ static bool si(const char *v)
 	return v && (!strcmp(v, "1") || !strcmp(v, "true"));
 }
 
-bool tk_ajustes_poner(const char *clave, const char *v)
+bool tk_ajustes_poner_en(tk_ajustes *a, const char *clave, const char *v)
 {
 	bool ok = true;
 	if (!clave || !v)
 		return false;
-	pthread_mutex_lock(&mtx);
 	if (!strcmp(clave, "automatico"))
-		aj.automatico = si(v);
+		a->automatico = si(v);
 	else if (!strcmp(clave, "esperar_fin"))
-		aj.esperar_fin = si(v);
+		a->esperar_fin = si(v);
 	else if (!strcmp(clave, "modo") && modo_valido(v))
-		copiar(aj.modo, sizeof(aj.modo), v);
+		copiar(a->modo, sizeof(a->modo), v);
 	else if (!strcmp(clave, "camara"))
-		copiar(aj.camara, sizeof(aj.camara), v);
+		copiar(a->camara, sizeof(a->camara), v);
 	else if (!strcmp(clave, "aitum_pedir"))
-		aj.aitum_pedir = si(v);
+		a->aitum_pedir = si(v);
 	else if (!strcmp(clave, "subtitulos"))
-		aj.subtitulos = si(v);
+		a->subtitulos = si(v);
 	else if (!strcmp(clave, "palabras") && atoi(v) >= 1 && atoi(v) <= 5)
-		aj.palabras = atoi(v);
+		a->palabras = atoi(v);
 	else if (!strcmp(clave, "estilo") && estilo_valido(v))
-		copiar(aj.estilo, sizeof(aj.estilo), v);
+		copiar(a->estilo, sizeof(a->estilo), v);
 	else if (!strcmp(clave, "tono") && (!strcmp(v, "rojo") || !strcmp(v, "azul")))
-		copiar(aj.tono, sizeof(aj.tono), v);
+		copiar(a->tono, sizeof(a->tono), v);
 	else if (!strcmp(clave, "idioma") && (!strcmp(v, "es") || !strcmp(v, "en")))
-		copiar(aj.idioma, sizeof(aj.idioma), v);
+		copiar(a->idioma, sizeof(a->idioma), v);
 	else if (!strcmp(clave, "fps"))
-		aj.fps = atoi(v) == 30 ? 30 : 0;
+		a->fps = atoi(v) == 30 ? 30 : 0;
 	else if (!strcmp(clave, "carpeta"))
-		copiar(aj.carpeta, sizeof(aj.carpeta), v);
+		copiar(a->carpeta, sizeof(a->carpeta), v);
 	else if (!strcmp(clave, "marca"))
-		copiar(aj.marca, sizeof(aj.marca), v);
+		copiar(a->marca, sizeof(a->marca), v);
+	else if (!strcmp(clave, "texto"))
+		copiar(a->texto, sizeof(a->texto), v);
+	else if (!strcmp(clave, "texto_pos") && pos_valida(v))
+		copiar(a->texto_pos, sizeof(a->texto_pos), v);
+	else if (!strcmp(clave, "texto_estilo") && estilo_valido(v))
+		copiar(a->texto_estilo, sizeof(a->texto_estilo), v);
+	else if (!strcmp(clave, "texto_seg") && atoi(v) >= 0 && atoi(v) <= 180)
+		a->texto_seg = atoi(v);
+	else if (!strcmp(clave, "cam_pos") && (!strcmp(v, "arriba") || !strcmp(v, "abajo")))
+		copiar(a->cam_pos, sizeof(a->cam_pos), v);
+	else if (!strcmp(clave, "cam_alto") && atoi(v) >= 15 && atoi(v) <= 60)
+		a->cam_alto = atoi(v);
 	else
 		ok = false;
+	return ok;
+}
+
+bool tk_ajustes_poner(const char *clave, const char *v)
+{
+	pthread_mutex_lock(&mtx);
+	bool ok = tk_ajustes_poner_en(&aj, clave, v);
 	pthread_mutex_unlock(&mtx);
 	if (ok)
 		tk_ajustes_guardar();
 	return ok;
 }
 
+char *tk_ajustes_valor_de(const tk_ajustes *a, const char *clave)
+{
+	struct dstr s = {0};
+	if (!strcmp(clave, "automatico"))
+		dstr_copy(&s, a->automatico ? "1" : "0");
+	else if (!strcmp(clave, "esperar_fin"))
+		dstr_copy(&s, a->esperar_fin ? "1" : "0");
+	else if (!strcmp(clave, "modo"))
+		dstr_copy(&s, a->modo);
+	else if (!strcmp(clave, "camara"))
+		dstr_copy(&s, a->camara);
+	else if (!strcmp(clave, "aitum_pedir"))
+		dstr_copy(&s, a->aitum_pedir ? "1" : "0");
+	else if (!strcmp(clave, "subtitulos"))
+		dstr_copy(&s, a->subtitulos ? "1" : "0");
+	else if (!strcmp(clave, "palabras"))
+		dstr_printf(&s, "%d", a->palabras);
+	else if (!strcmp(clave, "estilo"))
+		dstr_copy(&s, a->estilo);
+	else if (!strcmp(clave, "tono"))
+		dstr_copy(&s, a->tono);
+	else if (!strcmp(clave, "idioma"))
+		dstr_copy(&s, a->idioma);
+	else if (!strcmp(clave, "fps"))
+		dstr_printf(&s, "%d", a->fps);
+	else if (!strcmp(clave, "carpeta"))
+		dstr_copy(&s, a->carpeta);
+	else if (!strcmp(clave, "marca"))
+		dstr_copy(&s, a->marca);
+	else if (!strcmp(clave, "texto"))
+		dstr_copy(&s, a->texto);
+	else if (!strcmp(clave, "texto_pos"))
+		dstr_copy(&s, a->texto_pos);
+	else if (!strcmp(clave, "texto_estilo"))
+		dstr_copy(&s, a->texto_estilo);
+	else if (!strcmp(clave, "texto_seg"))
+		dstr_printf(&s, "%d", a->texto_seg);
+	else if (!strcmp(clave, "cam_pos"))
+		dstr_copy(&s, a->cam_pos);
+	else if (!strcmp(clave, "cam_alto"))
+		dstr_printf(&s, "%d", a->cam_alto);
+	return s.array ? s.array : bstrdup("");
+}
+
 char *tk_ajustes_valor(const char *clave)
 {
 	tk_ajustes a;
 	tk_ajustes_copia(&a);
-	struct dstr s = {0};
-	if (!strcmp(clave, "automatico"))
-		dstr_copy(&s, a.automatico ? "1" : "0");
-	else if (!strcmp(clave, "esperar_fin"))
-		dstr_copy(&s, a.esperar_fin ? "1" : "0");
-	else if (!strcmp(clave, "modo"))
-		dstr_copy(&s, a.modo);
-	else if (!strcmp(clave, "camara"))
-		dstr_copy(&s, a.camara);
-	else if (!strcmp(clave, "aitum_pedir"))
-		dstr_copy(&s, a.aitum_pedir ? "1" : "0");
-	else if (!strcmp(clave, "subtitulos"))
-		dstr_copy(&s, a.subtitulos ? "1" : "0");
-	else if (!strcmp(clave, "palabras"))
-		dstr_printf(&s, "%d", a.palabras);
-	else if (!strcmp(clave, "estilo"))
-		dstr_copy(&s, a.estilo);
-	else if (!strcmp(clave, "tono"))
-		dstr_copy(&s, a.tono);
-	else if (!strcmp(clave, "idioma"))
-		dstr_copy(&s, a.idioma);
-	else if (!strcmp(clave, "fps"))
-		dstr_printf(&s, "%d", a.fps);
-	else if (!strcmp(clave, "carpeta"))
-		dstr_copy(&s, a.carpeta);
-	else if (!strcmp(clave, "marca"))
-		dstr_copy(&s, a.marca);
-	return s.array ? s.array : bstrdup("");
+	return tk_ajustes_valor_de(&a, clave);
 }
 
 static bool modo_avanzado(config_t *c)

@@ -102,6 +102,12 @@ static void evento(enum obs_frontend_event ev, void *data)
 		const char *p = getenv("TIKTRON_ABRIR_PANEL");
 		if (p && *p)
 			tk_abrir_panel(atoi(p));
+		/* y edita el ultimo clip con los cambios de un archivo, como «Editar clip» */
+		const char *e = getenv("TIKTRON_PRUEBA_EDITAR");
+		char *cambios = e && *e ? os_quick_read_utf8_file(e) : NULL;
+		if (cambios)
+			tk_cola_editar(tk_cola_ultimo(), cambios);
+		bfree(cambios);
 		break;
 	}
 	case OBS_FRONTEND_EVENT_STREAMING_STARTED:
@@ -123,7 +129,10 @@ static int get_value(const char *key, char *buf, int cap, void *d)
 {
 	(void)d;
 	char *v;
-	if (!strcmp(key, "carpeta_efectiva")) {
+	int id = 0, pos = 0;
+	if (sscanf(key, "clip:%d:%n", &id, &pos) == 1 && pos) {
+		v = tk_cola_valor(id, key + pos);
+	} else if (!strcmp(key, "carpeta_efectiva")) {
 		v = tk_ajustes_carpeta_salida();
 		os_mkdirs(v);
 	} else
@@ -154,12 +163,16 @@ static void action(const char *a, const char *arg, void *d)
 		tk_cola_anadir(arg, NULL, NULL, 0);
 	} else if (!strcmp(a, "rehacer") && arg) {
 		tk_cola_rehacer(atoi(arg));
+	} else if (!strcmp(a, "editar") && arg) {
+		const char *cambios = strchr(arg, '\n');
+		tk_cola_editar(atoi(arg), cambios ? cambios + 1 : "");
 	} else if (!strcmp(a, "cancelar") && arg) {
 		tk_cola_cancelar(atoi(arg));
 	}
 }
 
-static struct dstr opt_modo, opt_camaras, opt_palabras, opt_idioma, opt_fps, opt_estilo, opt_tono, aitum_info, pie;
+static struct dstr opt_modo, opt_camaras, opt_palabras, opt_idioma, opt_fps, opt_estilo, opt_tono, opt_pos, opt_seg, opt_cam_pos,
+	opt_cam_alto, aitum_info, pie;
 
 void tk_abrir_panel(int pestana)
 {
@@ -188,6 +201,11 @@ void tk_abrir_panel(int pestana)
 	dstr_printf(&opt_estilo, "tactico|%s\nbloque|%s\nneon|%s\nfranja|%s\nprogreso|%s", T_("Estilo.Tactico"),
 		    T_("Estilo.Bloque"), T_("Estilo.Neon"), T_("Estilo.Franja"), T_("Estilo.Progreso"));
 	dstr_printf(&opt_tono, "rojo|%s\nazul|%s", T_("Tono.Rojo"), T_("Tono.Azul"));
+	dstr_printf(&opt_pos, "arriba|%s\ncentro|%s\nabajo|%s", T_("Pos.Arriba"), T_("Pos.Centro"), T_("Pos.Abajo"));
+	dstr_printf(&opt_seg, "0|%s\n3|%s 3 s\n5|%s 5 s\n10|%s 10 s", T_("TextoSeg.Todo"), T_("TextoSeg.Primeros"),
+		    T_("TextoSeg.Primeros"), T_("TextoSeg.Primeros"));
+	dstr_printf(&opt_cam_pos, "arriba|%s\nabajo|%s", T_("Pos.Arriba"), T_("Pos.Abajo"));
+	dstr_printf(&opt_cam_alto, "25|%s\n35|%s\n45|%s", T_("CamAlto.Peq"), T_("CamAlto.Med"), T_("CamAlto.Gra"));
 	dstr_printf(&opt_fps, "0|%s\n30|30 fps", T_("Fps.Clip"));
 	if (tk_aitum_instalado())
 		dstr_copy(&aitum_info, T_(tk_aitum_backtrack_activo() ? "Aitum.Activo" : "Aitum.Apagado"));
@@ -195,7 +213,7 @@ void tk_abrir_panel(int pestana)
 		dstr_copy(&aitum_info, T_("Aitum.NoInstalado"));
 	dstr_printf(&pie, "TikTron %s by DarthPoti · codepoti.com", TIKTRON_VERSION);
 
-	static struct ct_panel_field campos[20];
+	static struct ct_panel_field campos[28];
 	int n = 0;
 	campos[n++] = (struct ct_panel_field){CT_F_GROUP, "", T_("Grupo.Cuando"), NULL, NULL};
 	campos[n++] = (struct ct_panel_field){CT_F_CHECK, "automatico", T_("Automatico"), T_("Automatico.Ayuda"), NULL};
@@ -203,6 +221,8 @@ void tk_abrir_panel(int pestana)
 	campos[n++] = (struct ct_panel_field){CT_F_GROUP, "", T_("Grupo.Disposicion"), NULL, NULL};
 	campos[n++] = (struct ct_panel_field){CT_F_COMBO, "modo", T_("Modo"), T_("Modo.Ayuda"), opt_modo.array};
 	campos[n++] = (struct ct_panel_field){CT_F_COMBO, "camara", T_("Camara"), T_("Camara.Ayuda"), opt_camaras.array};
+	campos[n++] = (struct ct_panel_field){CT_F_COMBO, "cam_pos", T_("CamPos"), T_("CamPos.Ayuda"), opt_cam_pos.array};
+	campos[n++] = (struct ct_panel_field){CT_F_COMBO, "cam_alto", T_("CamAlto"), NULL, opt_cam_alto.array};
 	campos[n++] = (struct ct_panel_field){CT_F_CHECK, "aitum_pedir", T_("AitumPedir"), aitum_info.array, NULL};
 	campos[n++] = (struct ct_panel_field){CT_F_GROUP, "", T_("Grupo.Subtitulos"), NULL, NULL};
 	campos[n++] = (struct ct_panel_field){CT_F_CHECK, "subtitulos", T_("Subtitulos"), T_("Subtitulos.Ayuda"), NULL};
@@ -210,12 +230,38 @@ void tk_abrir_panel(int pestana)
 	campos[n++] = (struct ct_panel_field){CT_F_COMBO, "idioma", T_("Idioma"), NULL, opt_idioma.array};
 	campos[n++] = (struct ct_panel_field){CT_F_COMBO, "estilo", T_("Estilo"), T_("Estilo.Ayuda"), opt_estilo.array};
 	campos[n++] = (struct ct_panel_field){CT_F_COMBO, "tono", T_("Tono"), T_("Tono.Ayuda"), opt_tono.array};
+	campos[n++] = (struct ct_panel_field){CT_F_GROUP, "", T_("Grupo.Texto"), NULL, NULL};
+	campos[n++] = (struct ct_panel_field){CT_F_TEXT, "texto", T_("TextoFijo"), T_("TextoFijo.Ayuda"), NULL};
+	campos[n++] = (struct ct_panel_field){CT_F_COMBO, "texto_pos", T_("TextoPos"), NULL, opt_pos.array};
+	campos[n++] = (struct ct_panel_field){CT_F_COMBO, "texto_estilo", T_("TextoEstilo"), NULL, opt_estilo.array};
+	campos[n++] = (struct ct_panel_field){CT_F_COMBO, "texto_seg", T_("TextoSeg"), NULL, opt_seg.array};
 	campos[n++] = (struct ct_panel_field){CT_F_GROUP, "", T_("Grupo.Salida"), NULL, NULL};
 	campos[n++] = (struct ct_panel_field){CT_F_FOLDER, "carpeta", T_("Carpeta"), T_("Carpeta.Ayuda"), NULL};
 	campos[n++] = (struct ct_panel_field){CT_F_COMBO, "fps", T_("Fps"), T_("Fps.Ayuda"), opt_fps.array};
 	campos[n++] = (struct ct_panel_field){CT_F_TEXT, "marca", T_("Marca"), T_("Marca.Ayuda"), NULL};
 
+	static struct ct_panel_field editar[12];
+	int ne = 0;
+	editar[ne++] = (struct ct_panel_field){CT_F_GROUP, "", T_("Grupo.TextoClip"), NULL, NULL};
+	editar[ne++] = (struct ct_panel_field){CT_F_TEXT, "texto", T_("Texto"), T_("Texto.Ayuda"), NULL};
+	editar[ne++] = (struct ct_panel_field){CT_F_COMBO, "texto_pos", T_("TextoPos"), NULL, opt_pos.array};
+	editar[ne++] = (struct ct_panel_field){CT_F_COMBO, "texto_estilo", T_("TextoEstilo"), NULL, opt_estilo.array};
+	editar[ne++] = (struct ct_panel_field){CT_F_COMBO, "texto_seg", T_("TextoSeg"), NULL, opt_seg.array};
+	editar[ne++] = (struct ct_panel_field){CT_F_GROUP, "", T_("Grupo.Disposicion"), NULL, NULL};
+	editar[ne++] = (struct ct_panel_field){CT_F_COMBO, "modo", T_("Modo"), NULL, opt_modo.array};
+	editar[ne++] = (struct ct_panel_field){CT_F_COMBO, "cam_pos", T_("CamPos"), T_("CamPos.Ayuda"), opt_cam_pos.array};
+	editar[ne++] = (struct ct_panel_field){CT_F_COMBO, "cam_alto", T_("CamAlto"), NULL, opt_cam_alto.array};
+
 	struct ct_panel_desc d = {0};
+	d.btn_edit = T_("Panel.Editar");
+	d.edit_title = T_("Editar.Titulo");
+	d.edit_save = T_("Editar.Guardar");
+	d.edit_cancel = T_("Panel.Cancelar");
+	d.edit_subs = T_("Grupo.Subtitulos");
+	d.edit_subs_help = T_("Editar.SubsAyuda");
+	d.edit_subs_empty = T_("Editar.SubsVacio");
+	d.edit_fields = editar;
+	d.nedit = ne;
 	d.window_title = "TikTron by DarthPoti";
 	d.footer = pie.array;
 	d.tab_settings = T_("Panel.Ajustes");
@@ -310,6 +356,10 @@ static void parar(bool quitar_aviso)
 	dstr_free(&opt_fps);
 	dstr_free(&opt_estilo);
 	dstr_free(&opt_tono);
+	dstr_free(&opt_pos);
+	dstr_free(&opt_seg);
+	dstr_free(&opt_cam_pos);
+	dstr_free(&opt_cam_alto);
 	dstr_free(&aitum_info);
 	dstr_free(&pie);
 }

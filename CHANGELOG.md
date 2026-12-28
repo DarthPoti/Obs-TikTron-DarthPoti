@@ -1,5 +1,12 @@
 # Historial de cambios de TikTron by DarthPoti
 
+## 1.0.0-beta.2
+- **Textos propios:** pon un texto a un clip con «Editar…» o uno fijo en todos desde Ajustes. Eliges sitio (arriba, centro o abajo), estilo y cuánto tiempo sale. Se coloca en la zona que no tapan TikTok, Shorts ni Reels, y los subtítulos se apartan para no pisarlo.
+- **Cámara arriba o abajo**, y en tres tamaños.
+- **Corrige los subtítulos** desde «Clips verticales» › «Editar…», sin volver a transcribir. El vídeo anterior no se toca: se crea otro.
+- La lista de clips se conserva al cerrar OBS, y un clip que se quedó a medias se puede convertir otro día. Ya no quedan vídeos a medias en la carpeta.
+- Los campos de texto de los ajustes se guardan mientras escribes.
+
 ## 1.0.0-beta.1
 - Primera versión: cada clip del buffer de repetición se convierte en un vídeo vertical 9:16 listo para TikTok, YouTube Shorts e Instagram Reels.
 - Tres disposiciones automáticas: cámara arriba + juego abajo (la webcam se busca en tu escena), juego recortado al centro y juego con fondo desenfocado.

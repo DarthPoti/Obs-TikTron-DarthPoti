@@ -31,7 +31,7 @@
 #include "texto.h"
 
 #ifndef VERSION_TT
-#define VERSION_TT "1.0.0-beta.1"
+#define VERSION_TT "1.0.0-beta.2"
 #endif
 #define OW 1080
 #define OH 1920
@@ -56,6 +56,11 @@ typedef struct {
 	int hilos;
 	int sin_subs;
 	int fps; /* 0 = los del clip (max 60) */
+	const char *leer_pal, *guardar_pal; /* palabras ya corregidas / transcritas */
+	const char *texto, *texto_pos, *texto_estilo; /* texto propio del clip */
+	double texto_seg;                             /* 0 = todo el clip */
+	int cam_abajo;
+	int alto_cam; /* px */
 	const char *marca;   /* texto pequeno arriba (marca del streamer) */
 	float cam_rel[4], juego_rel[4]; /* recuadros en fracciones del clip */
 	int hay_cam_rel, hay_juego_rel;
@@ -324,8 +329,6 @@ static void fondo_desenfocado(compositor *c, const AVFrame *src, rect r, uint8_t
 	sws_scale(c->sws[3], s, sl, 0, c->ph, d, dl);
 }
 
-#define ALTO_CAM 672 /* 35 % de 1920 */
-
 static void componer(compositor *c, const opciones *o, const AVFrame *f, uint8_t *rgb)
 {
 	rect todo = {0, 0, f->width, f->height};
@@ -333,12 +336,13 @@ static void componer(compositor *c, const opciones *o, const AVFrame *f, uint8_t
 	switch (o->modo) {
 	case M_CAMARA: {
 		rect cam = o->hay_cam ? o->cam : (rect){0, f->height / 2, f->width / 4, f->height / 2};
-		escalar_region(&c->sws[0], f, ajustar_proporcion(cam, (double)OW / ALTO_CAM), rgb, OW * 3, 0, 0, OW,
-			       ALTO_CAM);
-		escalar_region(&c->sws[1], f, ajustar_proporcion(juego, (double)OW / (OH - ALTO_CAM)), rgb, OW * 3, 0,
-			       ALTO_CAM, OW, OH - ALTO_CAM);
+		const int ac = o->alto_cam, aj = OH - ac;
+		const int y_cam = o->cam_abajo ? aj : 0, y_juego = o->cam_abajo ? 0 : ac, corte = o->cam_abajo ? aj : ac;
+		escalar_region(&c->sws[0], f, ajustar_proporcion(cam, (double)OW / ac), rgb, OW * 3, 0, y_cam, OW, ac);
+		escalar_region(&c->sws[1], f, ajustar_proporcion(juego, (double)OW / aj), rgb, OW * 3, 0, y_juego, OW,
+			       aj);
 		/* linea de separacion gama Tron */
-		for (int y = ALTO_CAM - 3; y < ALTO_CAM + 3; y++)
+		for (int y = corte - 3; y < corte + 3; y++)
 			for (int x = 0; x < OW; x++) {
 				uint8_t *p = rgb + (y * OW + x) * 3;
 				p[0] = o->resalte[0];
@@ -561,6 +565,7 @@ int main(int argc, char **argv)
 	o.modo = M_CAMARA;
 	o.palabras = 5;
 	o.subs_y = -1;
+	o.alto_cam = 672; /* 35 % de 1920 */
 	o.max_seg = 180;
 	o.hilos = 2;
 	o.encoder = "auto";
@@ -602,7 +607,24 @@ int main(int argc, char **argv)
 			o.hay_cam_rel = leer_rel(v, o.cam_rel);
 		else if (ARG("--juego-rel"))
 			o.hay_juego_rel = leer_rel(v, o.juego_rel);
-		else if (ARG("--marca"))
+		else if (ARG("--leer-palabras"))
+			o.leer_pal = v;
+		else if (ARG("--guardar-palabras"))
+			o.guardar_pal = v;
+		else if (ARG("--texto"))
+			o.texto = v;
+		else if (ARG("--texto-pos"))
+			o.texto_pos = v;
+		else if (ARG("--texto-estilo"))
+			o.texto_estilo = v;
+		else if (ARG("--texto-seg"))
+			o.texto_seg = atof(v);
+		else if (ARG("--cam-pos"))
+			o.cam_abajo = !strcmp(v, "abajo");
+		else if (ARG("--cam-alto")) { /* en tanto por ciento del alto */
+			int pc = atoi(v);
+			o.alto_cam = OH * (pc < 15 ? 15 : pc > 60 ? 60 : pc) / 100 / 2 * 2;
+		} else if (ARG("--marca"))
 			o.marca = v;
 		else if (ARG("--cam"))
 			o.hay_cam = leer_rect(v, &o.cam);
@@ -649,10 +671,13 @@ int main(int argc, char **argv)
 	if (o.modelo)
 		o.modelo = ruta_para_vosk(o.modelo);
 #endif
-	if (!o.sin_subs && (!o.modelo || !o.fuente))
+	if (!o.sin_subs && ((!o.modelo && !o.leer_pal) || !o.fuente))
 		return fallo("faltan --modelo y --fuente (o usa --sin-subtitulos)");
-	if (o.subs_y < 0)
-		o.subs_y = o.modo == M_CAMARA ? 0.40f : 0.66f;
+	if (o.subs_y < 0) {
+		/* con camara: en el juego, pegados al corte */
+		float corte = (float)o.alto_cam / OH;
+		o.subs_y = o.modo != M_CAMARA ? 0.66f : (o.cam_abajo ? 1 - corte - 0.06f : corte + 0.05f);
+	}
 
 	/* prioridad baja: el directo va primero */
 #ifdef _WIN32
@@ -671,9 +696,22 @@ int main(int argc, char **argv)
 	double dur_audio = 0;
 	if (!o.sin_subs) {
 		msg("FASE transcribir");
-		if (transcribir(&o, &lista, &dur_audio))
+		FILE *fp = o.leer_pal ? tt_abrir(o.leer_pal, "rb") : NULL;
+		if (o.leer_pal && !fp)
+			return fallo("no se encuentran los subtitulos corregidos");
+		if (fp) {
+			ng = tt_leer_palabras(fp, &lista, &grupos);
+			fclose(fp);
+			if (ng < 0)
+				return fallo("no se pueden leer los subtitulos corregidos");
+		} else if (transcribir(&o, &lista, &dur_audio))
 			return 1;
-		ng = tt_agrupar(&lista, o.palabras, o.palabras <= 2 ? 16 : (o.palabras == 3 ? 26 : 40), 0.45, &grupos);
+		else
+			ng = tt_agrupar(&lista, o.palabras, o.palabras <= 2 ? 16 : (o.palabras == 3 ? 26 : 40), 0.45, &grupos);
+		if (o.guardar_pal && (fp = tt_abrir(o.guardar_pal, "wb")) != NULL) {
+			tt_guardar_palabras(fp, &lista, grupos, ng);
+			fclose(fp);
+		}
 		if (o.srt) {
 			FILE *f = tt_abrir(o.srt, "wb");
 			if (f) {
@@ -688,7 +726,9 @@ int main(int argc, char **argv)
 	tt_fuente *fuente = NULL;
 	if (o.marca && !*o.marca)
 		o.marca = NULL;
-	if ((ng || o.marca) && o.fuente) {
+	if (o.texto && !*o.texto)
+		o.texto = NULL;
+	if ((ng || o.marca || o.texto) && o.fuente) {
 		fuente = tt_fuente_abrir(o.fuente);
 		if (!fuente)
 			return fallo("no se puede abrir la fuente");
@@ -700,6 +740,35 @@ int main(int argc, char **argv)
 		memcpy(est.resalte, o.resalte, 3);
 	else
 		memcpy(o.resalte, est.resalte, 3); /* linea de separacion del mismo color */
+	/* texto propio: donde lo ha puesto el usuario, dentro de la zona que no tapan
+	 * TikTok, Reels ni Shorts. Si pisa los subtitulos, se apartan ellos. */
+	tt_estilo est_txt = {.tam = 92, .ancho_max = 860, .max_filas = 3};
+	tt_estilo_por_nombre(&est_txt, o.texto_estilo ? o.texto_estilo : "franja", o.tono);
+	char txt_buf[600];
+	const char *txt_pal[TT_MAX_PAL];
+	int txt_n = tt_partir_texto(fuente, o.texto, txt_buf, sizeof(txt_buf), txt_pal);
+	if (o.texto && !txt_n)
+		msg("AVISO el texto no tiene letras que se puedan dibujar");
+	/* bloque y tactico resaltan la ultima palabra; progreso sale entero */
+	const int activa_txt = est_txt.tipo == TT_PROGRESO ? txt_n
+			       : est_txt.tipo == TT_BLOQUE || est_txt.tipo == TT_TACTICO ? txt_n - 1 : -1;
+	if (txt_n) {
+		float alto = tt_alto_bloque(fuente, &est_txt, txt_pal, txt_n), cy = OH * 0.5f;
+		const float arriba = o.marca ? 226 : 200, abajo = 1590;
+		if (!o.texto_pos || !strcmp(o.texto_pos, "arriba"))
+			cy = arriba + alto * 0.5f;
+		else if (!strcmp(o.texto_pos, "abajo"))
+			cy = abajo - alto * 0.5f;
+		est_txt.centro_y = cy / OH;
+		const float medio = 125 + 14; /* medio bloque de subtitulos de 2 filas */
+		float ys = est.centro_y * OH;
+		if (ng && fabsf(ys - cy) < alto * 0.5f + medio) {
+			ys = cy + alto * 0.5f + medio;
+			if (ys + medio > abajo)
+				ys = cy - alto * 0.5f - medio;
+			est.centro_y = ys / OH;
+		}
+	}
 	/* marca: arriba a la izquierda, bajo las pestanas de TikTok/Shorts (diseno de Patricia) */
 	const float esc_marca = (float)OH / 1920.0f;
 
@@ -881,8 +950,8 @@ int main(int argc, char **argv)
 				while (g < ng && grupos[g].fin <= tf)
 					g++;
 				if (g < ng && grupos[g].ini <= tf) {
-					const char *pal[8];
-					int n = grupos[g].num > 8 ? 8 : grupos[g].num;
+					const char *pal[TT_MAX_PAL];
+					int n = grupos[g].num > TT_MAX_PAL ? TT_MAX_PAL : grupos[g].num;
 					int activa = -1;
 					double t_act = 0;
 					for (int k = 0; k < n; k++) {
@@ -896,6 +965,9 @@ int main(int argc, char **argv)
 					tt_dibujar(fuente, &est, rgb, OW, OH, OW * 3, pal, n, activa,
 						   tf - grupos[g].ini, t_act);
 				}
+				if (txt_n && (o.texto_seg <= 0 || tf < o.texto_seg))
+					tt_dibujar(fuente, &est_txt, rgb, OW, OH, OW * 3, txt_pal, txt_n,
+						   activa_txt, tf, 1);
 				if (o.marca && fuente)
 					tt_dibujar_marca(fuente, rgb, OW, OH, OW * 3, o.marca, 56 * esc_marca,
 							 196 * esc_marca, 40 * esc_marca, 0.85f);

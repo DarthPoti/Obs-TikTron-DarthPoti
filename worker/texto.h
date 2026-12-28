@@ -5,6 +5,7 @@
  * Texto con contorno y sombra a partir de campos de distancia (SDF) de
  * stb_truetype: el contorno sale gratis y es barato por fotograma. */
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -30,6 +31,7 @@ typedef struct {
 	uint8_t claro[3];   /* neon: halo de la palabra que suena */
 	uint8_t halo[3];    /* neon: halo del resto */
 	uint8_t futuras[3]; /* progreso: palabras aun no dichas */
+	int max_filas;      /* filas como mucho (0 = 2) */
 } tt_estilo;
 
 /* rellena tipo/colores/grosores de un estilo por nombre y tono ("rojo" o "azul").
@@ -38,6 +40,15 @@ int tt_estilo_por_nombre(tt_estilo *e, const char *nombre, const char *tono);
 
 tt_fuente *tt_fuente_abrir(const char *ruta);
 void tt_fuente_cerrar(tt_fuente *f);
+
+#define TT_MAX_PAL 24 /* palabras como mucho en un bloque */
+
+/* Parte un texto propio en palabras, en mayusculas y sin los caracteres que la
+ * letra no tiene (emojis). Las palabras quedan dentro de buf. Devuelve cuantas. */
+int tt_partir_texto(tt_fuente *f, const char *texto, char *buf, size_t cap, const char *pal[TT_MAX_PAL]);
+
+/* alto en px que ocupa un bloque con ese estilo (para no pisar otros) */
+float tt_alto_bloque(tt_fuente *f, const tt_estilo *e, const char *const *palabras, int n);
 
 /* Dibuja un grupo de palabras sobre una imagen RGB24.
  * activa: indice de la palabra que suena (-1 ninguna)

@@ -35,7 +35,7 @@ struct ct_guide_labels {
 	const char *footer; /* "TikTron 1.0.1 by DarthPoti" */
 };
 
-#define CT_GUIDE_ABI 1
+#define CT_GUIDE_ABI 2
 
 /* Abre (o trae al frente) la ventana de la guia. parent = ventana principal
  * de OBS (obs_frontend_get_main_window). Llamar desde el hilo de la
@@ -81,19 +81,25 @@ struct ct_panel_field {
 struct ct_panel_desc {
 	const char *window_title, *footer, *tab_settings, *tab_clips;
 	const char *col_state, *col_clip, *col_progress;
-	const char *btn_convert_file, *btn_open_folder, *btn_open_video, *btn_redo, *btn_cancel;
+	const char *btn_convert_file, *btn_open_folder, *btn_open_video, *btn_redo, *btn_cancel, *btn_edit;
 	const char *file_dialog_title, *file_filter, *empty;
 	const struct ct_panel_field *fields;
 	int nfields;
+	/* ventana «Editar clip»: valores con get_value("clip:<id>:<clave>"), y
+	 * "clip:<id>:subs" = lineas "m:ss\ttexto\n". Al guardar: accion "editar"
+	 * con "<id>\n" + "clave\tvalor\n"... + "sub\tN\ttexto\n"... */
+	const char *edit_title, *edit_save, *edit_cancel, *edit_subs, *edit_subs_help, *edit_subs_empty;
+	const struct ct_panel_field *edit_fields;
+	int nedit;
 	/* llamadas al plugin, siempre desde el hilo de la interfaz */
 	int (*get_value)(const char *key, char *buf, int cap, void *data);
 	void (*set_value)(const char *key, const char *value, void *data);
-	/* filas: "id\testado\tnombre\tprogreso\tsalida\n" */
+	/* filas: "id\testado\tnombre\tprogreso\tsalida\teditable\n" */
 	int (*get_rows)(char *buf, int cap, void *data);
 	/* "convertir" (ruta), "carpeta", "abrir" (ruta), "rehacer" (id), "cancelar" (id) */
 	void (*action)(const char *action, const char *arg, void *data);
 	void *data;
-	int start_tab; /* 0 ajustes, 1 clips */
+	int start_tab; /* 0 ajustes, 1 clips, 2 clips y editar el mas reciente */
 };
 
 CT_GUIDE_API int ct_panel_qt_show(int abi, void *parent, const struct ct_panel_desc *d);

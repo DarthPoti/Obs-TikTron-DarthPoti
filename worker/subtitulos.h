@@ -40,6 +40,16 @@ void tt_mayusculas(char *dst, size_t cap, const char *src);
  * que hay que liberar con free). */
 int tt_agrupar(const tt_lista *l, int max_palabras, int max_letras, double pausa_s, tt_grupo **g);
 
+/* Archivo de palabras de un clip, para corregirlo sin volver a transcribir.
+ * Una palabra por linea: "ini<TAB>fin<TAB>grupo<TAB>PALABRA". */
+int tt_guardar_palabras(FILE *f, const tt_lista *l, const tt_grupo *g, int ng);
+/* Lo lee respetando sus grupos (*g, liberar con free). Devuelve los grupos, -1 si esta mal. */
+int tt_leer_palabras(FILE *f, tt_lista *l, tt_grupo **g);
+/* Cambia el texto de un grupo: con el mismo numero de palabras se conservan sus
+ * tiempos; si no, se reparten por numero de letras. Vacio = quita el grupo.
+ * Escribe las lineas nuevas del grupo en f. */
+void tt_corregir_grupo(FILE *f, const tt_lista *l, const tt_grupo *g, int num_grupo, const char *texto);
+
 /* Escribe el .srt (un bloque por grupo). Devuelve 0 si va bien. */
 int tt_escribir_srt(FILE *f, const tt_lista *l, const tt_grupo *g, int ng);
 

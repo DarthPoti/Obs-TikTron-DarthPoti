@@ -22,6 +22,7 @@
 #include "ajustes.h"
 #include "proceso.h"
 #include "rutas.h"
+#include "../worker/subtitulos.h"
 
 #define MAX_TRABAJOS 64
 
@@ -37,6 +38,9 @@ typedef struct {
 	char mensaje[200];
 	uint64_t no_antes; /* os_gettime_ns */
 	tk_ajustes aj;
+	char palabras[64]; /* archivo de palabras en plugin_config/tiktron/clips */
+	bool corregido;    /* ese archivo manda: no se vuelve a transcribir */
+	bool editado;      /* tiene ajustes propios (Editar) */
 } trabajo;
 
 static trabajo trabajos[MAX_TRABAJOS];
@@ -93,6 +97,191 @@ static void salida_para(const char *entrada, char *out, size_t cap)
 	bfree(dir);
 }
 
+/* ---------- archivos de palabras y lista guardada ---------- */
+static pthread_mutex_t mtx_disco = PTHREAD_MUTEX_INITIALIZER;
+
+static char *ruta_palabras(const char *nombre)
+{
+	struct dstr d = {0};
+	dstr_printf(&d, "clips/%s", nombre);
+	char *r = obs_module_config_path(d.array);
+	dstr_free(&d);
+	return r;
+}
+
+/* fopen con ruta UTF-8 (sin os_fopen: en Windows su FILE es del CRT de OBS) */
+static FILE *abrir(const char *ruta, const char *modo)
+{
+#ifdef _WIN32
+	wchar_t *w = NULL, m[8];
+	FILE *f = NULL;
+	if (os_utf8_to_wcs_ptr(ruta, 0, &w) && w && MultiByteToWideChar(CP_UTF8, 0, modo, -1, m, 8))
+		f = _wfopen(w, m);
+	bfree(w);
+	return f;
+#else
+	return fopen(ruta, modo);
+#endif
+}
+
+static void borrar_palabras(const char *nombre)
+{
+	if (!*nombre)
+		return;
+	char *r = ruta_palabras(nombre);
+	if (r)
+		os_unlink(r);
+	bfree(r);
+}
+
+static const char *const CLAVES[] = {"esperar_fin", "camara",     "subtitulos", "palabras", "estilo",
+				     "tono",        "idioma",     "fps",        "marca",    "texto",
+				     "texto_pos",   "texto_estilo", "texto_seg", "cam_pos",  "cam_alto"};
+#define NUM_CLAVES (sizeof(CLAVES) / sizeof(*CLAVES))
+
+/* La lista sobrevive al cierre de OBS (para poder editar clips de otro dia).
+ * Lo que estaba a medias se guarda como «Sin convertir». */
+static void guardar_lista(void)
+{
+	pthread_mutex_lock(&mtx_disco);
+	obs_data_array_t *arr = obs_data_array_create();
+	pthread_mutex_lock(&mtx);
+	for (int i = 0; i < num_trabajos; i++) {
+		trabajo *t = &trabajos[i];
+		obs_data_t *d = obs_data_create(), *aj = obs_data_create();
+		int e = t->estado == TK_EN_COLA || t->estado == TK_TRABAJANDO ? TK_PENDIENTE : t->estado;
+		obs_data_set_int(d, "estado", e);
+		obs_data_set_string(d, "entrada", t->entrada);
+		obs_data_set_string(d, "salida", e == TK_LISTO ? t->salida : "");
+		obs_data_set_string(d, "modo", t->modo);
+		obs_data_set_string(d, "mensaje", t->mensaje);
+		obs_data_set_string(d, "palabras", t->palabras);
+		obs_data_set_bool(d, "corregido", t->corregido);
+		obs_data_set_bool(d, "editado", t->editado);
+		if (t->hay_cam) {
+			static const char *const n[] = {"x", "y", "w", "h"};
+			obs_data_t *c = obs_data_create();
+			for (int k = 0; k < 4; k++)
+				obs_data_set_double(c, n[k], t->cam[k]);
+			obs_data_set_obj(d, "cam", c);
+			obs_data_release(c);
+		}
+		for (size_t k = 0; k < NUM_CLAVES; k++) {
+			char *v = tk_ajustes_valor_de(&t->aj, CLAVES[k]);
+			obs_data_set_string(aj, CLAVES[k], v);
+			bfree(v);
+		}
+		obs_data_set_obj(d, "ajustes", aj);
+		obs_data_array_push_back(arr, d);
+		obs_data_release(aj);
+		obs_data_release(d);
+	}
+	pthread_mutex_unlock(&mtx);
+	obs_data_t *raiz = obs_data_create();
+	obs_data_set_array(raiz, "clips", arr);
+	char *ruta = obs_module_config_path("clips.json");
+	if (ruta)
+		obs_data_save_json_safe(raiz, ruta, "tmp", "bak");
+	bfree(ruta);
+	obs_data_release(raiz);
+	obs_data_array_release(arr);
+	pthread_mutex_unlock(&mtx_disco);
+}
+
+static void cargar_lista(void)
+{
+	char *dir = obs_module_config_path("clips");
+	if (dir)
+		os_mkdirs(dir);
+	bfree(dir);
+	char *ruta = obs_module_config_path("clips.json");
+	obs_data_t *raiz = ruta && os_file_exists(ruta) ? obs_data_create_from_json_file(ruta) : NULL;
+	bfree(ruta);
+	if (!raiz)
+		return;
+	obs_data_array_t *arr = obs_data_get_array(raiz, "clips");
+	size_t n = arr ? obs_data_array_count(arr) : 0;
+	pthread_mutex_lock(&mtx);
+	for (size_t i = 0; i < n && num_trabajos < MAX_TRABAJOS; i++) {
+		obs_data_t *d = obs_data_array_item(arr, i);
+		trabajo t = {0};
+		int e = (int)obs_data_get_int(d, "estado");
+		t.estado = e >= TK_LISTO && e <= TK_PENDIENTE ? (enum tk_estado)e : TK_PENDIENTE;
+		t.progreso = t.estado == TK_LISTO ? 1.0f : 0.0f;
+		snprintf(t.entrada, sizeof(t.entrada), "%s", obs_data_get_string(d, "entrada"));
+		snprintf(t.salida, sizeof(t.salida), "%s", obs_data_get_string(d, "salida"));
+		snprintf(t.mensaje, sizeof(t.mensaje), "%s", obs_data_get_string(d, "mensaje"));
+		/* solo un nombre, nunca una ruta */
+		const char *pal = obs_data_get_string(d, "palabras");
+		if (!strpbrk(pal, "/\\"))
+			snprintf(t.palabras, sizeof(t.palabras), "%s", pal);
+		t.corregido = obs_data_get_bool(d, "corregido") && t.palabras[0];
+		t.editado = obs_data_get_bool(d, "editado");
+		obs_data_t *c = obs_data_get_obj(d, "cam");
+		if (c) {
+			t.cam[0] = (float)obs_data_get_double(c, "x");
+			t.cam[1] = (float)obs_data_get_double(c, "y");
+			t.cam[2] = (float)obs_data_get_double(c, "w");
+			t.cam[3] = (float)obs_data_get_double(c, "h");
+			t.hay_cam = true;
+			obs_data_release(c);
+		}
+		tk_ajustes_copia(&t.aj);
+		if (tk_ajustes_poner_en(&t.aj, "modo", obs_data_get_string(d, "modo")))
+			snprintf(t.modo, sizeof(t.modo), "%s", t.aj.modo);
+		else
+			strcpy(t.modo, "camara");
+		obs_data_t *aj = obs_data_get_obj(d, "ajustes");
+		for (size_t k = 0; aj && k < NUM_CLAVES; k++)
+			if (obs_data_has_user_value(aj, CLAVES[k]))
+				tk_ajustes_poner_en(&t.aj, CLAVES[k], obs_data_get_string(aj, CLAVES[k]));
+		obs_data_release(aj);
+		obs_data_release(d);
+		if (!t.entrada[0])
+			continue;
+		t.id = siguiente_id++;
+		trabajos[num_trabajos++] = t;
+	}
+	pthread_mutex_unlock(&mtx);
+	obs_data_array_release(arr);
+	obs_data_release(raiz);
+}
+
+/* mete el trabajo en la lista. Devuelve su id (0 si no cabe) */
+static int meter(trabajo *t)
+{
+	char olvidar[64] = "";
+	pthread_mutex_lock(&mtx);
+	if (num_trabajos == MAX_TRABAJOS) {
+		/* se olvida el mas antiguo que ya haya terminado */
+		int quitar = -1;
+		for (int i = 0; i < num_trabajos && quitar < 0; i++)
+			if (trabajos[i].estado >= TK_LISTO)
+				quitar = i;
+		if (quitar < 0) {
+			pthread_mutex_unlock(&mtx);
+			blog(LOG_WARNING, "[TikTron] cola llena, se ignora %s", t->entrada);
+			return 0;
+		}
+		snprintf(olvidar, sizeof(olvidar), "%s", trabajos[quitar].palabras);
+		memmove(&trabajos[quitar], &trabajos[quitar + 1],
+			sizeof(trabajo) * (size_t)(num_trabajos - quitar - 1));
+		num_trabajos--;
+	}
+	t->id = siguiente_id++;
+	if (!t->palabras[0])
+		snprintf(t->palabras, sizeof(t->palabras), "%lld-%d.txt", (long long)time(NULL), t->id);
+	trabajos[num_trabajos++] = *t;
+	pthread_mutex_unlock(&mtx);
+	borrar_palabras(olvidar);
+	blog(LOG_INFO, "[TikTron] clip %s (%s): %s", t->estado == TK_PENDIENTE ? "apuntado" : "en cola", t->modo,
+	     nombre_archivo(t->entrada));
+	guardar_lista();
+	if (hay_trabajo)
+		os_event_signal(hay_trabajo);
+	return t->id;
+}
+
 static int anadir(const char *ruta, const char *modo, const float *cam_rel, int espera_ms, bool pendiente)
 {
 	if (!ruta || !*ruta)
@@ -112,32 +301,167 @@ static int anadir(const char *ruta, const char *modo, const float *cam_rel, int 
 	for (int i = 0; i < num_trabajos; i++) {
 		if (strcmp(trabajos[i].entrada, ruta) == 0 &&
 		    (trabajos[i].estado == TK_EN_COLA || trabajos[i].estado == TK_TRABAJANDO)) {
+			int id = trabajos[i].id;
 			pthread_mutex_unlock(&mtx);
-			return trabajos[i].id; /* ya estaba */
+			return id; /* ya estaba */
 		}
 	}
-	if (num_trabajos == MAX_TRABAJOS) {
-		/* se olvida el mas antiguo que ya haya terminado */
-		int quitar = -1;
-		for (int i = 0; i < num_trabajos && quitar < 0; i++)
-			if (trabajos[i].estado >= TK_LISTO)
-				quitar = i;
-		if (quitar < 0) {
-			pthread_mutex_unlock(&mtx);
-			blog(LOG_WARNING, "[TikTron] cola llena, se ignora %s", ruta);
-			return 0;
-		}
-		memmove(&trabajos[quitar], &trabajos[quitar + 1],
-			sizeof(trabajo) * (size_t)(num_trabajos - quitar - 1));
-		num_trabajos--;
-	}
-	t.id = siguiente_id++;
-	trabajos[num_trabajos++] = t;
 	pthread_mutex_unlock(&mtx);
-	blog(LOG_INFO, "[TikTron] clip %s (%s): %s", pendiente ? "apuntado" : "en cola", t.modo, nombre_archivo(ruta));
-	if (hay_trabajo)
-		os_event_signal(hay_trabajo);
-	return t.id;
+	return meter(&t);
+}
+
+/* ---------- editar un clip ---------- */
+static bool copiar_trabajo(int id, trabajo *out)
+{
+	bool hay = false;
+	pthread_mutex_lock(&mtx);
+	for (int i = 0; i < num_trabajos && !hay; i++)
+		if (trabajos[i].id == id) {
+			*out = trabajos[i];
+			hay = true;
+		}
+	pthread_mutex_unlock(&mtx);
+	return hay;
+}
+
+int tk_cola_ultimo(void)
+{
+	pthread_mutex_lock(&mtx);
+	int id = num_trabajos ? trabajos[num_trabajos - 1].id : 0;
+	pthread_mutex_unlock(&mtx);
+	return id;
+}
+
+static int leer_palabras(const trabajo *t, tt_lista *l, tt_grupo **g)
+{
+	*g = NULL;
+	char *ruta = t->palabras[0] ? ruta_palabras(t->palabras) : NULL;
+	FILE *f = ruta ? abrir(ruta, "rb") : NULL;
+	bfree(ruta);
+	if (!f)
+		return -1;
+	int n = tt_leer_palabras(f, l, g);
+	fclose(f);
+	return n;
+}
+
+char *tk_cola_valor(int id, const char *clave)
+{
+	trabajo t;
+	if (!copiar_trabajo(id, &t))
+		return bstrdup("");
+	if (!strcmp(clave, "modo"))
+		return bstrdup(t.modo);
+	if (!strcmp(clave, "nombre"))
+		return bstrdup(nombre_archivo(t.entrada));
+	if (strcmp(clave, "subs") != 0)
+		return tk_ajustes_valor_de(&t.aj, clave);
+	struct dstr d = {0};
+	tt_lista l = {0};
+	tt_grupo *g;
+	int ng = t.aj.subtitulos ? leer_palabras(&t, &l, &g) : -1;
+	for (int k = 0; k < ng; k++) {
+		int s = (int)g[k].ini;
+		dstr_catf(&d, "%d:%02d\t", s / 60, s % 60);
+		for (int j = 0; j < g[k].num; j++)
+			dstr_catf(&d, "%s%s", j ? " " : "", l.p[g[k].primera + j].texto);
+		dstr_cat_ch(&d, '\n');
+	}
+	if (ng >= 0)
+		free(g);
+	tt_lista_liberar(&l);
+	return d.array ? d.array : bstrdup("");
+}
+
+/* escribe en t->palabras un archivo nuevo con los grupos corregidos */
+static void corregir(trabajo *t, char **subs, int nsubs)
+{
+	tt_lista l = {0};
+	tt_grupo *g = NULL;
+	int ng = leer_palabras(t, &l, &g);
+	t->palabras[0] = 0;
+	t->corregido = false;
+	if (ng >= 0) {
+		static int serie = 0; /* solo desde el hilo de la interfaz */
+		snprintf(t->palabras, sizeof(t->palabras), "%lld-e%d.txt", (long long)time(NULL),
+			 ++serie);
+		char *ruta = ruta_palabras(t->palabras);
+		FILE *f = ruta ? abrir(ruta, "wb") : NULL;
+		if (f) {
+			for (int k = 0; k < ng; k++) {
+				struct dstr igual = {0};
+				for (int j = 0; j < g[k].num; j++)
+					dstr_catf(&igual, "%s ", l.p[g[k].primera + j].texto);
+				tt_corregir_grupo(f, &l, &g[k], k, k < nsubs && subs[k] ? subs[k] : igual.array);
+				dstr_free(&igual);
+			}
+			t->corregido = fclose(f) == 0;
+		}
+		if (!t->corregido)
+			t->palabras[0] = 0;
+		bfree(ruta);
+	}
+	free(g);
+	tt_lista_liberar(&l);
+}
+
+void tk_cola_editar(int id, const char *cambios)
+{
+	trabajo t;
+	if (!cambios || !copiar_trabajo(id, &t) || t.estado == TK_EN_COLA || t.estado == TK_TRABAJANDO)
+		return;
+	char **subs = NULL;
+	int nsubs = 0;
+	char *copia = bstrdup(cambios);
+	for (char *lin = copia; lin && *lin;) {
+		char *sig = strchr(lin, '\n');
+		if (sig)
+			*sig++ = 0;
+		char *v = strchr(lin, '\t');
+		if (v) {
+			*v++ = 0;
+			if (!strcmp(lin, "sub")) {
+				char *txt = strchr(v, '\t');
+				int k = atoi(v);
+				if (txt && k >= 0 && k < 5000) {
+					if (k >= nsubs) {
+						subs = brealloc(subs, sizeof(char *) * (size_t)(k + 1));
+						memset(subs + nsubs, 0, sizeof(char *) * (size_t)(k + 1 - nsubs));
+						nsubs = k + 1;
+					}
+					subs[k] = txt + 1;
+				}
+			} else if (tk_ajustes_poner_en(&t.aj, lin, v) && !strcmp(lin, "modo")) {
+				snprintf(t.modo, sizeof(t.modo), "%s", t.aj.modo);
+			}
+		}
+		lin = sig;
+	}
+	const bool quitar = t.estado == TK_PENDIENTE; /* el apuntado pasa a ser este */
+	corregir(&t, subs, nsubs);
+	bfree(subs);
+	bfree(copia);
+	t.editado = true;
+	t.estado = TK_EN_COLA;
+	t.aj.esperar_fin = false; /* lo pide el usuario ahora */
+	t.progreso = 0;
+	t.mensaje[0] = t.salida[0] = 0;
+	t.no_antes = 0;
+	/* el video de antes no se toca */
+	if (!meter(&t) || !quitar)
+		return;
+	char olvidar[64] = "";
+	pthread_mutex_lock(&mtx);
+	for (int i = 0; i < num_trabajos; i++)
+		if (trabajos[i].id == id) {
+			snprintf(olvidar, sizeof(olvidar), "%s", trabajos[i].palabras);
+			memmove(&trabajos[i], &trabajos[i + 1], sizeof(trabajo) * (size_t)(num_trabajos - i - 1));
+			num_trabajos--;
+			break;
+		}
+	pthread_mutex_unlock(&mtx);
+	borrar_palabras(olvidar);
+	guardar_lista();
 }
 
 int tk_cola_anadir(const char *ruta, const char *modo, const float *cam_rel, int espera_ms)
@@ -159,9 +483,10 @@ size_t tk_cola_filas(char *buf, size_t cap)
 		const char *estado = tk_estado_texto(t->estado);
 		if (t->estado == TK_EN_COLA && t->aj.esperar_fin && en_directo)
 			estado = obs_module_text("Estado.EsperaDirecto");
-		dstr_catf(&d, "%d\t%s%s%s\t%s\t%d\t%s\n", t->id, estado, t->mensaje[0] ? ": " : "", t->mensaje,
+		dstr_catf(&d, "%d\t%s%s%s\t%s\t%d\t%s\t%d\n", t->id, estado, t->mensaje[0] ? ": " : "", t->mensaje,
 			  nombre_archivo(t->entrada), (int)(t->progreso * 100.0f + 0.5f),
-			  t->estado == TK_LISTO ? t->salida : "");
+			  t->estado == TK_LISTO ? t->salida : "",
+			  t->estado != TK_EN_COLA && t->estado != TK_TRABAJANDO);
 	}
 	pthread_mutex_unlock(&mtx);
 	size_t n = d.len < cap - 1 ? d.len : cap - 1;
@@ -189,6 +514,7 @@ void tk_cola_cancelar(int id)
 		trabajos[i].mensaje[0] = 0;
 	}
 	pthread_mutex_unlock(&mtx);
+	guardar_lista();
 }
 
 void tk_cola_rehacer(int id)
@@ -196,6 +522,11 @@ void tk_cola_rehacer(int id)
 	char ruta[1024] = "";
 	float cam[4];
 	bool hay_cam = false;
+	trabajo e;
+	if (copiar_trabajo(id, &e) && e.editado && e.estado >= TK_LISTO && e.estado != TK_PENDIENTE) {
+		tk_cola_editar(id, ""); /* conserva sus textos y correcciones */
+		return;
+	}
 	pthread_mutex_lock(&mtx);
 	for (int i = 0; i < num_trabajos; i++) {
 		if (trabajos[i].id == id && trabajos[i].estado == TK_PENDIENTE) {
@@ -318,8 +649,9 @@ static void ejecutar(trabajo *copia)
 {
 	tk_rutas r;
 	tk_rutas_obtener(&r, copia->aj.idioma);
-	char rel[96], fps[8], pal[8];
-	const char *argv[40];
+	char rel[96], fps[8], pal[8], seg[8], alto[8];
+	char *pal_ruta = copia->palabras[0] ? ruta_palabras(copia->palabras) : NULL;
+	const char *argv[64];
 	int n = 0;
 	argv[n++] = r.trabajador;
 	argv[n++] = "--entrada";
@@ -333,6 +665,24 @@ static void ejecutar(trabajo *copia)
 			 copia->cam[3]);
 		argv[n++] = "--cam-rel";
 		argv[n++] = rel;
+	}
+	if (strcmp(copia->modo, "camara") == 0) {
+		snprintf(alto, sizeof(alto), "%d", copia->aj.cam_alto);
+		argv[n++] = "--cam-pos";
+		argv[n++] = copia->aj.cam_pos;
+		argv[n++] = "--cam-alto";
+		argv[n++] = alto;
+	}
+	if (copia->aj.texto[0]) {
+		snprintf(seg, sizeof(seg), "%d", copia->aj.texto_seg);
+		argv[n++] = "--texto";
+		argv[n++] = copia->aj.texto;
+		argv[n++] = "--texto-pos";
+		argv[n++] = copia->aj.texto_pos;
+		argv[n++] = "--texto-estilo";
+		argv[n++] = copia->aj.texto_estilo;
+		argv[n++] = "--texto-seg";
+		argv[n++] = seg;
 	}
 	argv[n++] = "--fuente";
 	argv[n++] = r.fuente;
@@ -349,6 +699,10 @@ static void ejecutar(trabajo *copia)
 			strcpy(pt, ".srt");
 		argv[n++] = "--srt";
 		argv[n++] = srt;
+		if (pal_ruta) {
+			argv[n++] = copia->corregido ? "--leer-palabras" : "--guardar-palabras";
+			argv[n++] = pal_ruta;
+		}
 	} else {
 		argv[n++] = "--sin-subtitulos";
 	}
@@ -368,6 +722,7 @@ static void ejecutar(trabajo *copia)
 	argv[n] = NULL;
 
 	tk_proceso *p = tk_proceso_lanzar(argv, r.libs);
+	bfree(pal_ruta);
 	if (!p) {
 		pthread_mutex_lock(&mtx);
 		for (int i = 0; i < num_trabajos; i++)
@@ -420,8 +775,10 @@ static void ejecutar(trabajo *copia)
 			trabajos[i].estado = TK_LISTO;
 			trabajos[i].progreso = 1;
 			trabajos[i].mensaje[0] = 0;
-		} else if (salir || cancelado_id == copia->id) {
+		} else if (cancelado_id == copia->id) {
 			trabajos[i].estado = TK_CANCELADO;
+		} else if (salir) {
+			trabajos[i].estado = TK_PENDIENTE; /* se podra convertir otro dia */
 		} else {
 			trabajos[i].estado = TK_ERROR;
 			snprintf(trabajos[i].mensaje, sizeof(trabajos[i].mensaje), "%s",
@@ -430,8 +787,14 @@ static void ejecutar(trabajo *copia)
 	}
 	cancelado_id = 0;
 	pthread_mutex_unlock(&mtx);
-	if (listo && code == 0)
+	if (listo && code == 0) {
 		blog(LOG_INFO, "[TikTron] vertical listo: %s", copia->salida);
+	} else {
+		/* a medias no sirve: salida_para() eligio un nombre que no existia */
+		os_unlink(copia->salida);
+		if (copia->aj.subtitulos)
+			os_unlink(srt);
+	}
 }
 
 static void *bucle(void *param)
@@ -481,6 +844,7 @@ static void *bucle(void *param)
 			}
 		pthread_mutex_unlock(&mtx);
 		ejecutar(&copia);
+		guardar_lista();
 	}
 	return NULL;
 }
@@ -490,6 +854,7 @@ void tk_cola_iniciar(void)
 	if (hilo_vivo)
 		return;
 	salir = false;
+	cargar_lista();
 	if (os_event_init(&hay_trabajo, OS_EVENT_TYPE_AUTO) != 0)
 		return;
 	if (pthread_create(&hilo, NULL, bucle, NULL) == 0)
@@ -508,6 +873,7 @@ void tk_cola_parar(void)
 	os_event_signal(hay_trabajo);
 	pthread_join(hilo, NULL);
 	hilo_vivo = false;
+	guardar_lista();
 	os_event_destroy(hay_trabajo);
 	hay_trabajo = NULL;
 }

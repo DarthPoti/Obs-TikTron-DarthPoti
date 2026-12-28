@@ -11,7 +11,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 : "${OBS_SRC:?Indica OBS_SRC (codigo de OBS Studio)}"
 : "${VOSK_DYLIB:?Indica VOSK_DYLIB (libvosk de la rueda macOS de Vosk)}"
 : "${OBS_DEPS_DIR:?Indica OBS_DEPS_DIR (obs-deps de macOS con el FFmpeg de OBS)}"
-VERSION=${VERSION:-1.0.0-beta.1}
+VERSION=${VERSION:-1.0.0-beta.2}
 OUT="$ROOT/build/macos"
 NAME="TikTron-$VERSION-macos"
 BUNDLE="$OUT/$NAME/tiktron.plugin"

@@ -3,6 +3,6 @@
  * SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
 #ifndef TIKTRON_VERSION
-#define TIKTRON_VERSION "1.0.0-beta.1"
+#define TIKTRON_VERSION "1.0.0-beta.2"
 #endif
 #define TIKTRON_REPO "DarthPoti/Obs-TikTron-DarthPoti"

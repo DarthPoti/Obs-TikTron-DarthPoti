@@ -5,6 +5,7 @@
 #define STBTT_STATIC
 #include "../third_party/stb_truetype.h"
 #include "texto.h"
+#include "subtitulos.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -308,45 +309,109 @@ static inline float rebote(double t_activa)
 	return s < 1 ? 1.0f + 0.14f * s : 1.0f + 0.14f - 0.06f * clampf((s - 1) * 0.6f);
 }
 
+#define MAX_FILAS 4
+
+typedef struct {
+	float tam, esp;
+	float anchos[TT_MAX_PAL], ancho_fila[MAX_FILAS];
+	int fila_de[TT_MAX_PAL], nfilas;
+} reparto;
+
+/* reparte las palabras en filas; si no caben, letra mas pequena */
+static void repartir(tt_fuente *f, const tt_estilo *e, const char *const *palabras, int n, reparto *r)
+{
+	int max_filas = e->max_filas > 0 ? e->max_filas : 2;
+	if (max_filas > MAX_FILAS)
+		max_filas = MAX_FILAS;
+	r->tam = e->tam;
+	for (int intento = 0; intento < 24; intento++) {
+		r->esp = r->tam * 0.28f;
+		for (int i = 0; i < n; i++)
+			r->anchos[i] = ancho_palabra(f, palabras[i], r->tam);
+		r->nfilas = 1;
+		r->ancho_fila[0] = 0;
+		int ok = 1;
+		for (int i = 0; i < n; i++) {
+			float *af = &r->ancho_fila[r->nfilas - 1];
+			float extra = (*af > 0 ? r->esp : 0) + r->anchos[i];
+			if (*af > 0 && *af + extra > e->ancho_max) {
+				if (r->nfilas == max_filas) {
+					ok = 0; /* se queda en la ultima fila */
+				} else {
+					r->nfilas++;
+					af = &r->ancho_fila[r->nfilas - 1];
+					*af = 0;
+					extra = r->anchos[i];
+				}
+			}
+			if (r->anchos[i] > e->ancho_max)
+				ok = 0;
+			*af += extra;
+			r->fila_de[i] = r->nfilas - 1;
+		}
+		if (ok)
+			break;
+		r->tam *= 0.9f;
+	}
+}
+
+float tt_alto_bloque(tt_fuente *f, const tt_estilo *e, const char *const *palabras, int n)
+{
+	if (!f || n <= 0)
+		return 0;
+	reparto r;
+	repartir(f, e, palabras, n > TT_MAX_PAL ? TT_MAX_PAL : n, &r);
+	return (float)(r.nfilas - 1) * r.tam * 1.12f + r.tam + 36; /* 36: margenes de la franja */
+}
+
+int tt_partir_texto(tt_fuente *f, const char *texto, char *buf, size_t cap, const char *pal[TT_MAX_PAL])
+{
+	if (!f || !texto || cap < 8)
+		return 0;
+	char *may = malloc(strlen(texto) + 8);
+	if (!may)
+		return 0;
+	tt_mayusculas(may, strlen(texto) + 8, texto);
+	size_t k = 0;
+	int n = 0, dentro = 0;
+	const char *s = may;
+	while (*s && k + 6 < cap) {
+		const char *ini = s;
+		int cp = utf8(&s);
+		if (cp <= ' ' || cp == 0xA0) {
+			if (dentro)
+				buf[k++] = 0;
+			dentro = 0;
+			continue;
+		}
+		if (!stbtt_FindGlyphIndex(&f->info, cp))
+			continue; /* emoji u otro signo que la letra no tiene */
+		if (!dentro) {
+			if (n == TT_MAX_PAL)
+				break;
+			pal[n++] = buf + k;
+			dentro = 1;
+		}
+		memcpy(buf + k, ini, (size_t)(s - ini));
+		k += (size_t)(s - ini);
+	}
+	buf[k] = 0;
+	free(may);
+	return n;
+}
+
 void tt_dibujar(tt_fuente *f, const tt_estilo *e, uint8_t *rgb, int w, int h, int linea,
 		const char *const *palabras, int n, int activa, double t_grupo, double t_activa)
 {
 	if (!f || n <= 0)
 		return;
-	if (n > 8)
-		n = 8;
-	float tam = e->tam;
-	float anchos[8], esp;
-	int fila_de[8], nfilas;
-	float ancho_fila[3];
-	/* reparte en 1-2 filas; si no cabe, letra mas pequena */
-	for (int intento = 0; intento < 12; intento++) {
-		esp = tam * 0.28f;
-		for (int i = 0; i < n; i++)
-			anchos[i] = ancho_palabra(f, palabras[i], tam);
-		nfilas = 1;
-		ancho_fila[0] = 0;
-		int ok = 1;
-		for (int i = 0; i < n; i++) {
-			float extra = (ancho_fila[nfilas - 1] > 0 ? esp : 0) + anchos[i];
-			if (ancho_fila[nfilas - 1] > 0 && ancho_fila[nfilas - 1] + extra > e->ancho_max) {
-				if (nfilas == 2) {
-					ok = 0;
-					break;
-				}
-				nfilas++;
-				ancho_fila[nfilas - 1] = 0;
-				extra = anchos[i];
-			}
-			if (anchos[i] > e->ancho_max)
-				ok = 0;
-			ancho_fila[nfilas - 1] += extra;
-			fila_de[i] = nfilas - 1;
-		}
-		if (ok)
-			break;
-		tam *= 0.9f;
-	}
+	if (n > TT_MAX_PAL)
+		n = TT_MAX_PAL;
+	reparto r;
+	repartir(f, e, palabras, n, &r);
+	const float tam = r.tam, esp = r.esp;
+	const float *anchos = r.anchos, *ancho_fila = r.ancho_fila;
+	const int *fila_de = r.fila_de, nfilas = r.nfilas;
 	float alto_fila = tam * 1.12f;
 	float ent = (float)(t_grupo / 0.09);
 	if (ent > 1)
@@ -360,22 +425,25 @@ void tt_dibujar(tt_fuente *f, const tt_estilo *e, uint8_t *rgb, int w, int h, in
 #define GY(v) (cy + ((v)-cy) * g)
 
 	/* posicion de cada palabra (sin escalar) */
-	float izq[8], base[8];
+	float izq[TT_MAX_PAL], base[TT_MAX_PAL];
 	{
-		float x_fila[2];
-		for (int r = 0; r < nfilas; r++)
-			x_fila[r] = (w - ancho_fila[r]) * 0.5f;
+		float x_fila[MAX_FILAS];
+		for (int k = 0; k < nfilas; k++)
+			x_fila[k] = (w - ancho_fila[k]) * 0.5f;
 		for (int i = 0; i < n; i++) {
-			int r = fila_de[i];
-			izq[i] = x_fila[r];
-			x_fila[r] += anchos[i] + esp;
-			base[i] = y_primera + r * alto_fila;
+			int k = fila_de[i];
+			izq[i] = x_fila[k];
+			x_fila[k] += anchos[i] + esp;
+			base[i] = y_primera + k * alto_fila;
 		}
 	}
 
 	/* franja: banda oscura detras del bloque con linea rojo/azul abajo */
 	if (e->tipo == TT_FRANJA) {
-		float wmax = ancho_fila[0] > ancho_fila[1] || nfilas == 1 ? ancho_fila[0] : ancho_fila[1];
+		float wmax = 0;
+		for (int k = 0; k < nfilas; k++)
+			if (ancho_fila[k] > wmax)
+				wmax = ancho_fila[k];
 		const float mX = 34, mY = 18, rad = 12, lin = 6;
 		float bx = (w - wmax) * 0.5f - mX, by = y_primera - tam * 0.86f - mY;
 		float bw = wmax + mX * 2, bh = (nfilas - 1) * alto_fila + tam * 0.98f + mY * 2;

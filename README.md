@@ -6,13 +6,15 @@ Autor: DarthPoti · Licencia: GPL-3.0-or-later
 
 <p align="center"><img src="assets/tiktron-social-preview-1280x640.png" alt="TikTron by DarthPoti" width="640"></p>
 
-> Estado: **1.0.0-beta.1** (beta).
+> Estado: **1.0.0-beta.2** (beta).
 
 ## Qué hace
 - Cada vez que guardas el buffer de repetición (con [Clipatron](https://github.com/DarthPoti/Obs-Clipatron-DarthPoti), una tecla o un Stream Deck), TikTron crea la versión vertical en la carpeta `TikTron` de tus grabaciones (o la que elijas).
-- **Modo automático:** cámara arriba + juego abajo, juego recortado al centro, o juego con fondo desenfocado. La webcam se localiza leyendo tu escena de OBS en el momento del clip.
+- **Modo automático:** cámara + juego (cámara arriba o abajo, en tres tamaños), juego recortado al centro, o juego con fondo desenfocado. La webcam se localiza leyendo tu escena de OBS en el momento del clip.
 - **Modo Aitum Vertical:** si usas [Aitum Vertical](https://github.com/Aitum/obs-vertical-canvas) con el Backtrack encendido, se guarda a la vez el clip de tu lienzo vertical y TikTron solo le añade los subtítulos.
 - Subtítulos de 1 a 5 palabras en mayúsculas con la palabra que suena resaltada, transcritos en tu PC con el modelo pequeño de [Vosk](https://alphacephei.com/vosk/) (español o inglés). También guarda un `.srt` para corregirlos.
+- **Editar un clip:** texto propio, sitio de la cámara y subtítulos corregidos, sin volver a transcribir.
+- **Textos propios:** uno por clip o uno fijo en todos, con sitio, estilo y duración.
 - El vídeo se procesa en un programa aparte (`tiktron-render`) con prioridad baja: no puede colgar OBS y tu directo va primero. Usa la tarjeta gráfica si puede (NVENC, AMF, Quick Sync, VideoToolbox) o x264.
 - Duración: la del clip, hasta 3 minutos.
 
@@ -29,7 +31,8 @@ Al abrir OBS se muestra una guía. Todo está en **Herramientas › CodePoti ›
 |---|---|
 | Convertir cada clip automáticamente | Sí (si no, eliges en el panel cuáles convertir) |
 | Esperar a que acabe el directo | No (convierte durante el directo con prioridad baja) |
-| Disposición | Cámara arriba + juego abajo |
+| Disposición | Cámara + juego (arriba, mediana) |
+| Texto fijo en todos los clips | Vacío (opcional) |
 | Subtítulos / palabras por pantalla / idioma | Sí / 5 / el de OBS (español o inglés) |
 | Estilo de los subtítulos | Táctico (también Bloque, Neón Tron, Franja y Progreso) |
 | Color del resaltado | Rojo (o azul) |

@@ -18,10 +18,18 @@ int tk_cola_anadir(const char *ruta, const char *modo, const float *cam_rel, int
 /* Lo apunta sin convertir (opcion «solo los que yo elija»): se convierte con «Rehacer». */
 int tk_cola_pendiente(const char *ruta, const char *modo, const float *cam_rel);
 
-/* Filas para el panel: "id\testado\tnombre\tprogreso\tsalida\n"... */
+/* Filas para el panel: "id\testado\tnombre\tprogreso\tsalida\teditable\n"... */
 size_t tk_cola_filas(char *buf, size_t cap);
 void tk_cola_cancelar(int id);
 void tk_cola_rehacer(int id);
+/* Valor de un clip para «Editar»: un ajuste, "modo", "nombre" o "subs"
+ * (lineas "m:ss\ttexto\n"). bfree. */
+char *tk_cola_valor(int id, const char *clave);
+/* Convierte el clip otra vez con cambios propios. cambios: lineas
+ * "clave\tvalor\n" y "sub\tN\ttexto\n" (N = numero de linea de "subs"). */
+void tk_cola_editar(int id, const char *cambios);
+/* id del clip mas reciente (0 si no hay) */
+int tk_cola_ultimo(void);
 const char *tk_estado_texto(enum tk_estado e);
 
 /* El directo ha empezado o acabado (para «esperar a que acabe»). */
