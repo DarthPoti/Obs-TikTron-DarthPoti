@@ -24,6 +24,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
+#include <signal.h>
 #include <unistd.h>
 #endif
 #include "vosk_api.h"
@@ -71,6 +72,22 @@ static double ahora(void)
 	return av_gettime_relative() / 1e6;
 }
 
+/* lo que hay que borrar si nadie espera ya el video */
+static AVFormatContext *a_medias = NULL;
+static const char *borrar_video = NULL, *borrar_srt = NULL;
+
+/* OBS se ha cerrado de golpe y ya no lee: no seguir gastando equipo ni dejar un video a medias */
+static void abandonar(void)
+{
+	if (a_medias && a_medias->pb)
+		avio_closep(&a_medias->pb);
+	if (borrar_video)
+		tt_borrar(borrar_video);
+	if (borrar_srt)
+		tt_borrar(borrar_srt);
+	_Exit(3);
+}
+
 static void msg(const char *fmt, ...)
 {
 	va_list ap;
@@ -78,7 +95,8 @@ static void msg(const char *fmt, ...)
 	vprintf(fmt, ap);
 	va_end(ap);
 	putchar('\n');
-	fflush(stdout);
+	if (fflush(stdout) != 0 || ferror(stdout))
+		abandonar();
 }
 
 static int fallo(const char *m)
@@ -560,6 +578,8 @@ int main(int argc, char **argv)
 {
 #ifdef _WIN32
 	argumentos_utf8(&argc, &argv);
+#else
+	signal(SIGPIPE, SIG_IGN); /* lo trata msg() */
 #endif
 	opciones o = {0};
 	o.modo = M_CAMARA;
@@ -715,6 +735,7 @@ int main(int argc, char **argv)
 		if (o.srt) {
 			FILE *f = tt_abrir(o.srt, "wb");
 			if (f) {
+				borrar_srt = o.srt;
 				tt_escribir_srt(f, &lista, grupos, ng);
 				fclose(f);
 			}
@@ -853,6 +874,8 @@ int main(int argc, char **argv)
 	av_dict_set(&s.ofmt->metadata, "encoder", "TikTron by DarthPoti " VERSION_TT, 0);
 	if (!(s.ofmt->oformat->flags & AVFMT_NOFILE) && avio_open(&s.ofmt->pb, o.salida, AVIO_FLAG_WRITE) < 0)
 		return fallo("no se puede escribir el archivo de salida");
+	a_medias = s.ofmt;
+	borrar_video = o.salida;
 	AVDictionary *mux = NULL;
 	av_dict_set(&mux, "movflags", "+faststart", 0);
 	if (avformat_write_header(s.ofmt, &mux) < 0)
@@ -1002,6 +1025,7 @@ int main(int argc, char **argv)
 	    t2 - t1, t_comp, t_texto, t2 - t0);
 	msg("PROGRESO 1.000");
 	msg("LISTO %s", o.salida);
+	a_medias = NULL;
 
 	if (!(s.ofmt->oformat->flags & AVFMT_NOFILE))
 		avio_closep(&s.ofmt->pb);

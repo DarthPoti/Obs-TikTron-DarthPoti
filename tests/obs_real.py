@@ -9,6 +9,7 @@ usuario cualquiera, guarda clips del buffer de repeticion y comprueba:
   3) la lista sigue ahi en otro arranque y se abre «Editar clip»
   4) texto propio, camara abajo y subtitulo corregido sin volver a transcribir
   5) cerrar OBS a mitad de una conversion: ni se cuelga ni deja el trabajador vivo
+  6) OBS muere de golpe: el trabajador se quita solo y no deja video a medias
 La carpeta de grabaciones lleva tildes a proposito (C:/Users/Jose con tilde).
 Requiere: pip install websockets. Uso:
   obs_real.py --obs <ejecutable> --config <carpeta obs-studio> --clip clip.mp4 --salida <carpeta>
@@ -111,6 +112,15 @@ def trabajadores():
     return subprocess.run(["pgrep", "-x", "tiktron-render"], capture_output=True).returncode == 0
 
 
+def sin_trabajadores(limite=8):
+    """OBS en Mac puede salir sin descargar los plugins: el trabajador lo nota y se quita solo"""
+    for _ in range(limite * 4):
+        if not trabajadores():
+            return True
+        time.sleep(0.25)
+    return False
+
+
 def captura(nombre):
     destino = str(SAL / f"{nombre}.png")
     try:
@@ -156,8 +166,7 @@ def cerrar(p, nombre, limite=60):
         p.kill()
         p.wait()
     comprobar(bien and p.returncode == 0, f"{nombre}: OBS se cierra bien (codigo {p.returncode}, {s:.0f} s)")
-    time.sleep(1)
-    comprobar(not trabajadores(), f"{nombre}: no queda tiktron-render en marcha")
+    comprobar(sin_trabajadores(), f"{nombre}: no queda tiktron-render en marcha")
     r = registro()
     (SAL / f"registro-{nombre}.txt").write_text(r, encoding="utf-8")
     caidas = [c for c in (CFG / "crashes").glob("*")] if (CFG / "crashes").exists() else []
@@ -190,6 +199,17 @@ async def pedir(ws, tipo):
             return m["d"]
 
 
+async def parar_buffer(ws):
+    """OBS lo arranca solo un poco despues: esperar a que este en marcha para pararlo
+    (si no, al cerrar OBS pregunta «sigue activo» y se queda esperando)"""
+    for _ in range(40):
+        if ((await pedir(ws, "GetReplayBufferStatus")).get("responseData") or {}).get("outputActive"):
+            break
+        await asyncio.sleep(0.5)
+    await pedir(ws, "StopReplayBuffer")
+    await asyncio.sleep(2)
+
+
 async def guardar_clip(ws):
     """espera a tener buffer, guarda y devuelve la ruta del clip"""
     for _ in range(30):
@@ -200,7 +220,7 @@ async def guardar_clip(ws):
     await asyncio.sleep(14)
     antes = set(REC.glob("*.mkv"))
     await pedir(ws, "SaveReplayBuffer")
-    for _ in range(100):
+    for _ in range(300):
         nuevos = set(REC.glob("*.mkv")) - antes
         if nuevos:
             return nuevos.pop()
@@ -319,7 +339,7 @@ async def principal():
     ws = await conectar(p)
     comprobar(ws is not None, "4: OBS arranca otra vez")
     if ws:
-        await pedir(ws, "StopReplayBuffer")
+        await parar_buffer(ws)
         comprobar(await esperar("vertical listo", LIMITE), "4: convierte el clip editado")
         comprobar("transcripcion=0.0" in registro(), "4: sin volver a transcribir")
         await ws.close()
@@ -351,6 +371,24 @@ async def principal():
     comprobar(estados()[-1:] == [5], "5: el clip a medias queda apuntado para otro dia")
     n = len(list((REC / "TikTron").glob("*.mp4")))
     comprobar(n == 3, f"5: no queda ningun video a medias ({n} videos)")
+
+    # 6) OBS muere de golpe a mitad de una conversion: el trabajador se quita solo
+    p = abrir()
+    ws = await conectar(p)
+    comprobar(ws is not None, "6: OBS arranca otra vez")
+    if ws:
+        await guardar_clip(ws)
+        for _ in range(60):
+            if trabajadores():
+                break
+            await asyncio.sleep(0.25)
+        await asyncio.sleep(1)
+        comprobar(trabajadores(), "6: conversion en marcha")
+        p.kill()
+        p.wait()
+        comprobar(sin_trabajadores(), "6: si OBS muere de golpe, el trabajador se quita solo")
+        n = len(list((REC / "TikTron").glob("*.mp4")))
+        comprobar(n == 3, f"6: no queda ningun video a medias ({n} videos)")
 
 
 a = argparse.ArgumentParser()

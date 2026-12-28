@@ -42,6 +42,17 @@ FILE *tt_abrir(const char *ruta, const char *modo)
 	return fopen(ruta, modo);
 }
 
+void tt_borrar(const char *ruta)
+{
+#ifdef _WIN32
+	wchar_t w[2048];
+	if (MultiByteToWideChar(CP_UTF8, 0, ruta, -1, w, 2048) > 0)
+		DeleteFileW(w);
+#else
+	remove(ruta);
+#endif
+}
+
 tt_fuente *tt_fuente_abrir(const char *ruta)
 {
 	FILE *fp = tt_abrir(ruta, "rb");
