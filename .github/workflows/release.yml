@@ -182,6 +182,11 @@ jobs:
           for M in $MODEL_ES $MODEL_EN; do curl -fsSL -o m.zip "https://alphacephei.com/vosk/models/$M.zip"; python3 -m zipfile -e m.zip .; done
       - name: Compilar
         run: VOSK_DIR=deps/whl/vosk MODEL_ES="deps/$MODEL_ES" MODEL_EN="deps/$MODEL_EN" scripts/build-linux.sh
+      - name: Prueba de la ventana «Editar clip»
+        run: |
+          g++ -std=c++17 -O1 -fPIC $(pkg-config --cflags Qt6Widgets Qt6Test) tests/test_panel.cpp src/guide-qt.cpp \
+            -o test_panel $(pkg-config --libs Qt6Widgets Qt6Test)
+          QT_QPA_PLATFORM=offscreen ./test_panel
       - uses: actions/download-artifact@v4
         with: { name: clip }
       - name: Instalar y probar en OBS
